@@ -38,7 +38,7 @@ spec:
           when: "{{kurl if (and .Installer.Spec.Rook.Version .Installer.Spec.Rook.BlockDeviceFilter) }}{{kurl .Installer.Spec.Rook.BlockDeviceFilter }}{{kurl else }}.*{{kurl end }} > 1"
           message: Multiple available block devices
       - fail:
-          message: "No available unformatted block devices were found, and Rook requires one. Attach an unformatted, unpartitioned block device with no filesystem to each node. To use a specific device, set rook.blockDeviceFilter in the installer spec."
+          message: "No available unformatted block devices were found, and Rook requires one. Attach a block device or unmounted partition of at least 10 GiB with no filesystem to each node. To use a specific device, set rook.blockDeviceFilter in the installer spec."
   - tcpPortStatus:
       checkName: "Pod csi-rbdplugin Host Port Status"
       collectorName: "Pod csi-rbdplugin Host Port"

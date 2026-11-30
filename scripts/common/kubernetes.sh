@@ -1048,9 +1048,9 @@ function discover_pod_subnet() {
     fi
 
     if [ -n "$WEAVE_VERSION" ] ; then
-        bail "Failed to find an available /${size} subnet for the pod network within either 10.32.0.0/16 or 10.0.0.0/8. \n  Set weave.podCIDR in the installer spec to a pod network that is not already in use, for example 10.32.0.0/20."
+        bail "Failed to find an available /${size} subnet for the pod network within either 10.32.0.0/16 or 10.0.0.0/8. \n  Set weave.podCIDR in the installer spec to a /${size} range outside 10.0.0.0/8 that does not overlap any network this host can reach."
     else
-        bail "Failed to find an available /${size} subnet for the pod network within either 10.32.0.0/16 or 10.0.0.0/8. \n  Set flannel.podCIDR in the installer spec to a pod network that is not already in use, for example 10.32.0.0/20."
+        bail "Failed to find an available /${size} subnet for the pod network within either 10.32.0.0/16 or 10.0.0.0/8. \n  Set flannel.podCIDR in the installer spec to a /${size} range outside 10.0.0.0/8 that does not overlap any network this host can reach."
     fi
 }
 
@@ -1122,7 +1122,7 @@ function discover_service_subnet() {
         return 0
     fi
 
-    bail "Failed to find an available /${size} subnet for the service network within either 10.32.0.0/16 or 10.0.0.0/8. \n  Set kubernetes.serviceCIDR in the installer spec to a service network that is not already in use, for example 10.96.0.0/22."
+    bail "Failed to find an available /${size} subnet for the service network within either 10.96.0.0/16 or 10.0.0.0/8. \n  Set kubernetes.serviceCIDR in the installer spec to a /${size} range outside 10.0.0.0/8 that does not overlap any network this host can reach."
 }
 
 function kubernetes_node_images() {

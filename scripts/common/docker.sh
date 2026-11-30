@@ -148,7 +148,8 @@ check_docker_storage_driver() {
         printf "${RED}The running Docker daemon is configured to use the 'devicemapper' storage driver \
 in loopback mode.\nThis is not recommended for production use. Configure Docker to use the 'overlay2' storage \
 driver by setting \"storage-driver\": \"overlay2\" in /etc/docker/daemon.json and restarting Docker, or use the \
-containerd add-on in the installer spec instead of Docker.${NC}\n\n\
+containerd add-on in the installer spec instead of Docker. Changing the storage driver makes existing images and \
+containers inaccessible.${NC}\n\n\
 "
         # HARD_FAIL_ON_LOOPBACK
         if [ -n "$1" ]; then
