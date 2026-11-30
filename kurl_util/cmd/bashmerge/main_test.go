@@ -255,6 +255,12 @@ func Test_parseBashFlags(t *testing.T) {
 			},
 		},
 		{
+			name:            "aws-exclude-storage-class is ignored",
+			oldInstaller:    &kurlv1beta1.Installer{},
+			bashFlags:       "aws-exclude-storage-class",
+			mergedInstaller: &kurlv1beta1.Installer{},
+		},
+		{
 			name:         "parse flag values with equals",
 			oldInstaller: &kurlv1beta1.Installer{},
 			bashFlags:    "kubeadm-token=token=with=equals=",

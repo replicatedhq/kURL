@@ -89,11 +89,6 @@ func parseBashFlags(installer *kurlv1beta1.Installer, bashFlags string) error {
 				installer.Spec.Kurl = &kurlv1beta1.Kurl{}
 			}
 			installer.Spec.Kurl.Airgap = true
-		case "aws-exclude-storage-class":
-			if installer.Spec.AWS == nil {
-				installer.Spec.AWS = &kurlv1beta1.AWS{}
-			}
-			installer.Spec.AWS.ExcludeStorageClass = true
 		case "cert-key":
 			if installer.Spec.Kubernetes == nil {
 				installer.Spec.Kubernetes = &kurlv1beta1.Kubernetes{}
@@ -285,6 +280,8 @@ func parseBashFlags(installer *kurlv1beta1.Installer, bashFlags string) error {
 		case "secondary-host":
 			continue
 		case "force-reapply-addons": // no longer supported
+			continue
+		case "aws-exclude-storage-class": // no longer supported
 			continue
 		case "ipv6":
 			if installer.Spec.Kurl == nil {

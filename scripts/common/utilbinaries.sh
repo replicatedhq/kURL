@@ -111,7 +111,7 @@ function get_patch_yaml() {
                 ;;
             kubernetes-cluster-name)
                 ;;
-            aws-exclude-storage-class)
+            aws-exclude-storage-class) # no longer supported
                 ;;
             ignore-remote-load-images-prompt)
                 ;;

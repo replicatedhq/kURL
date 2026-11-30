@@ -82,20 +82,10 @@ dist/kurl-bin-utils-%.tar.gz: build/bin
 	mkdir -p dist
 	tar -C ./build -czvf ./dist/kurl-bin-utils-$*.tar.gz bin
 
-dist/aws-%.tar.gz: build/addons
-	mkdir -p dist
-	bin/save-manifest-assets.sh "aws-$*" addons/aws/$*/Manifest build/addons/aws/$*
-	tar cf - -C build addons/aws/$* | gzip > dist/aws-$*.tar.gz
-
 dist/collectd-%.tar.gz: build/addons
 	mkdir -p dist
 	bin/save-manifest-assets.sh "collectd-$*" addons/collectd/$*/Manifest build/addons/collectd/$*
 	tar cf - -C build addons/collectd/$* | gzip > dist/collectd-$*.tar.gz
-
-dist/nodeless-%.tar.gz: build/addons
-	mkdir -p dist
-	bin/save-manifest-assets.sh "nodeless-$*" addons/nodeless/$*/Manifest $(CURDIR)/build/addons/nodeless/$*
-	tar cf - -C build addons/nodeless/$* | gzip > dist/nodeless-$*.tar.gz
 
 dist/calico-%.tar.gz: build/addons
 	mkdir -p dist
@@ -719,10 +709,7 @@ test-shell: ## Run tests for code in shell. (Requires shUnit2 to be installed).
 	./scripts/distro/kubeadm/distro-test.sh
 	./addons/containerd/template/base/install-test.sh
 	./addons/containerd/all-versions-v1beta4-test.sh
-	./addons/aws/0.1.0/install-test.sh
-	./addons/aws/0.0.1/install-test.sh
 	./addons/calico/3.9.1/install-test.sh
-	./addons/nodeless/0.0.1/install-test.sh
 	./scripts/common/proxy-test.sh
 	./scripts/common/yaml-test.sh
 	./scripts/common/rook-upgrade-test.sh
