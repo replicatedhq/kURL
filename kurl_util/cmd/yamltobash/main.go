@@ -153,6 +153,9 @@ func convertToBash(kurlValues map[string]interface{}, fieldsSet map[string]bool)
 	if kurlValues == nil {
 		return nil, errors.New("kurlValues map was nil")
 	}
+	if v, _ := kurlValues["Calico.Version"].(string); v != "" {
+		return nil, errors.New("the calico add-on has been removed from kURL, remove spec.calico from the Installer")
+	}
 
 	bashLookup := map[string]string{
 		"Collectd.S3Override":                             "COLLECTD_S3_OVERRIDE",
