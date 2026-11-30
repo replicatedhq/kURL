@@ -34,6 +34,8 @@ def public_url(bucket, key):
 
 def public_open(url, method="GET"):
     headers = {"Cache-Control": "no-cache", "User-Agent": "Replicated-kURL-Release-Publisher/1.0"}
+    if url.startswith("https://s3.kurl.sh/"):
+        headers = {}
     return urlopen(Request(url, method=method, headers=headers), timeout=45)
 
 
@@ -149,6 +151,48 @@ def create_plan(args):
     return plan
 
 
+SPLIT_VERSIONS = frozenset((
+    "1.110.0", "1.123.1", "1.124.15", "1.124.17", "1.128.3", "1.129.2",
+    "1.130.0", "1.130.1", "1.131.0", "1.133.0", "1.134.3",
+))
+
+
+def validate_origin_routes(plan):
+    version = plan["version"]
+    old_mirror_url = plan["old_mirror_row"]["origin"]
+    old_origin_url = plan["old_origin_row"]["url"]
+    split = plan.get("alternate_origin")
+    if split is None:
+        if old_mirror_url != old_origin_url:
+            raise ValueError("The original catalog routes differ")
+        return plan["origin_url"]
+
+    candidate, original = split["candidate"], split["original"]
+    original_url = re.escape(public_url(ORIGIN, "")) + rf"(?:test/)?kotsadm-{re.escape(version)}-[a-f0-9]{{7}}\.tar\.gz"
+    if (version not in SPLIT_VERSIONS or old_mirror_url == old_origin_url
+            or not all(re.fullmatch(original_url, url) for url in (old_mirror_url, old_origin_url))
+            or plan["original"]["origin_url"] != old_mirror_url or original["url"] != old_origin_url):
+        raise ValueError("Unexpected historical origin routes")
+    if not all(re.fullmatch("[a-f0-9]{64}", data["sha256"])
+               and type(data["size"]) is int and 0 < data["size"] < 5 * 1024**3
+               for data in (candidate, original)):
+        raise ValueError("Invalid alternate origin seal")
+    if len({candidate["sha256"], original["sha256"],
+            plan["candidate"]["sha256"], plan["original"]["sha256"]}) != 4:
+        raise ValueError("The two routes must retain distinct archive identities")
+    key = f"{STAGE_PREFIX}kotsadm-{version}-origin-baseline-{candidate['sha256']}.tar.gz"
+    if candidate["key"] != key or candidate["url"] != public_url(ORIGIN, key):
+        raise ValueError("Unexpected alternate origin object")
+    return candidate["url"]
+
+
+def verify_staged_routes(plan):
+    verify_public_bytes(plan["origin_url"], plan["candidate"])
+    if "alternate_origin" in plan:
+        alternate = plan["alternate_origin"]["candidate"]
+        verify_public_bytes(alternate["url"], alternate)
+
+
 def validate_plan(plan):
     filename = marker(plan, plan["version"])
     sha = plan["candidate"]["sha256"]
@@ -165,12 +209,12 @@ def validate_plan(plan):
     origin_url = public_url(ORIGIN, origin_key)
     if plan["mirror_key"] != "external/" + filename or plan["origin_key"] != origin_key or plan["origin_url"] != origin_url:
         raise ValueError("Plan targets an unexpected object")
+    alternate_url = validate_origin_routes(plan)
     if (plan["old_mirror_row"]["version"] != plan["version"]
             or plan["old_origin_row"]["version"] != plan["version"]
             or plan["new_mirror_row"] != {**plan["old_mirror_row"], "origin": origin_url, "sha256Sum": sha}
-            or plan["new_origin_row"] != {**plan["old_origin_row"], "url": origin_url}
-            or plan["old_mirror_row"]["sha256Sum"] != plan["original"]["sha256"]
-            or plan["old_mirror_row"]["origin"] != plan["old_origin_row"]["url"]):
+            or plan["new_origin_row"] != {**plan["old_origin_row"], "url": alternate_url}
+            or plan["old_mirror_row"]["sha256Sum"] != plan["original"]["sha256"]):
         raise ValueError("Plan contains an unrelated registry row edit")
 
 
@@ -305,6 +349,14 @@ def promote_mirror(plan):
 
 
 def stage_mirror(plan):
+    if "alternate_origin" in plan:
+        source, _ = live_json(ORIGIN, VERSIONS)
+        if selected(source, plan["version"]) != plan["old_origin_row"]:
+            raise ValueError("The original KOTS origin row changed before mirror staging")
+        alternate = plan["alternate_origin"]
+        verify_public_bytes(alternate["candidate"]["url"], alternate["candidate"])
+        verify_public_bytes(alternate["original"]["url"], alternate["original"])
+        verify_public_bytes(plan["original"]["origin_url"], plan["original"])
     advertised = object_head(cdn_url(plan))["metadata"].get("cache-control", "")
     durations = re.findall(r"(?:^|,)\s*(?:s-maxage|max-age)\s*=\s*([0-9]+)", advertised, re.I)
     if durations and max(int(seconds) for seconds in durations) > CDN_CACHE_WINDOW.total_seconds():
@@ -328,12 +380,14 @@ def reconcile_mirror(plan, purge=None, *, wait_for_expiry=False):
     if purge is not None:
         purge()
     cdn_verified(plan, new)
+    if "alternate_origin" in plan:
+        verify_staged_routes(plan)
     update_row(MIRROR, REGISTRY, "kotsadm", plan["version"], plan["old_mirror_row"], plan["new_mirror_row"])
     print(json.dumps({"mirror_key": plan["mirror_key"], "mirror_s3": current, "verified_sha256": new["sha256"]}))
 
 
 def finalize(plan):
-    verify_public_bytes(plan["origin_url"], plan["candidate"])
+    verify_staged_routes(plan)
     expect_mirror(plan, plan["candidate"])
     mirror_index, _ = live_json(MIRROR, REGISTRY)
     if selected(mirror_index["kotsadm"], plan["version"]) != plan["new_mirror_row"]:
@@ -343,8 +397,7 @@ def finalize(plan):
     print("Verified mirror and CDN and finalized the KOTS origin versions row.")
 
 
-def restore_mirror(plan, original):
-    purge = cloudflare_purger(plan)
+def write_original_mirror_object(plan, original):
     old, new = plan["original"], plan["candidate"]
     checked_file(original, old)
     url = public_url(MIRROR, plan["mirror_key"])
@@ -359,11 +412,34 @@ def restore_mirror(plan, original):
         result = put(MIRROR, plan["mirror_key"], original, old["metadata"], if_match=current["etag"])
         if result is None:
             raise RuntimeError("The mirror changed during rollback. Verify live bytes and retry.")
-    expect_mirror(plan, old)
-    purge()
+    return expect_mirror(plan, old)
+
+
+def reconcile_original_mirror(plan, *, wait_for_expiry=False):
+    old = plan["original"]
+    current = expect_mirror(plan, old)
+    if wait_for_expiry:
+        ready_at = parsedate_to_datetime(current["last_modified"]) + CDN_CACHE_WINDOW
+        if datetime.now(timezone.utc) < ready_at:
+            raise ValueError(f"Wait until {ready_at.isoformat()} before reconciling the cached rollback")
     cdn_verified(plan, old)
     update_row(MIRROR, REGISTRY, "kotsadm", plan["version"], plan["new_mirror_row"], plan["old_mirror_row"])
     print("Original mirror bytes and registry entry are live.")
+
+
+def restore_mirror(plan, original):
+    purge = cloudflare_purger(plan)
+    write_original_mirror_object(plan, original)
+    purge()
+    reconcile_original_mirror(plan)
+
+
+def stage_mirror_rollback(plan, original):
+    current = write_original_mirror_object(plan, original)
+    ready_at = parsedate_to_datetime(current["last_modified"]) + CDN_CACHE_WINDOW
+    print(json.dumps({"mirror_key": plan["mirror_key"], "mirror_s3": current,
+                      "earliest_catalog_reconciliation": ready_at.isoformat(),
+                      "verified_sha256": plan["original"]["sha256"]}))
 
 
 def restore_origin_pointer(plan):
@@ -380,12 +456,13 @@ def main():
     parser = ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for operation in ("plan", "check-plan", "stage", "promote-mirror", "stage-mirror", "reconcile-mirror",
-                      "reconcile-after-expiry", "finalize", "restore-mirror", "restore-origin-pointer"):
+                      "reconcile-after-expiry", "finalize", "restore-mirror", "restore-origin-pointer",
+                      "stage-mirror-rollback", "reconcile-rollback-after-expiry"):
         command = commands.add_parser(operation)
         command.add_argument("--plan", type=Path, required=True)
         if operation in ("plan", "stage"):
             command.add_argument("--candidate", type=Path, required=True)
-        if operation in ("plan", "restore-mirror"):
+        if operation in ("plan", "restore-mirror", "stage-mirror-rollback"):
             command.add_argument("--original", type=Path, required=True)
         if operation == "plan":
             command.add_argument("--receipt", type=Path, required=True)
@@ -400,6 +477,16 @@ def main():
         return
     plan = json.loads(args.plan.read_text())
     validate_plan(plan)
+    if "alternate_origin" in plan:
+        pins = Path(__file__).with_name("legacy-kurl-split-plan-sha256.json")
+        expected = json.loads(pins.read_text()).get(plan["version"])
+        if sha_file(args.plan) != expected:
+            raise ValueError("Split-route plan SHA-256 differs from the reviewed plan")
+    if "alternate_origin" in plan and args.command not in (
+        "check-plan", "stage-mirror", "reconcile-after-expiry",
+        "stage-mirror-rollback", "reconcile-rollback-after-expiry",
+    ):
+        raise ValueError("Use the cache-expiry commands for split-route archives")
     if args.command == "check-plan":
         print(f"Checked sealed kURL plan for {plan['version']}.")
     elif args.command == "stage":
@@ -412,6 +499,10 @@ def main():
         reconcile_mirror(plan)
     elif args.command == "reconcile-after-expiry":
         reconcile_mirror(plan, wait_for_expiry=True)
+    elif args.command == "stage-mirror-rollback":
+        stage_mirror_rollback(plan, args.original)
+    elif args.command == "reconcile-rollback-after-expiry":
+        reconcile_original_mirror(plan, wait_for_expiry=True)
     elif args.command == "finalize":
         finalize(plan)
     elif args.command == "restore-mirror":

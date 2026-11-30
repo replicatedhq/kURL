@@ -3,7 +3,7 @@ set -euo pipefail
 
 [[ "${GITHUB_REPOSITORY,,}" == replicatedhq/kurl && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
 case "${BACKFILL_PHASE:-}" in
-  promote-mirror|stage-mirror|reconcile-mirror|reconcile-after-expiry|restore-mirror) ;;
+  promote-mirror|stage-mirror|reconcile-mirror|reconcile-after-expiry|restore-mirror|stage-mirror-rollback|reconcile-rollback-after-expiry) ;;
   *) echo 'Specify a supported legacy kURL mirror operation.' >&2; exit 1 ;;
 esac
 [[ "${BACKFILL_PLAN_SHA256:-}" =~ ^[a-f0-9]{64}$ ]]
@@ -27,13 +27,13 @@ case "${1:-}" in
     ;;
   apply)
     check_plan
-    if [[ "$BACKFILL_PHASE" == restore-mirror ]]; then
+    if [[ "$BACKFILL_PHASE" == restore-mirror || "$BACKFILL_PHASE" == stage-mirror-rollback ]]; then
       key="$(jq -er '.mirror_key' "$plan")"
       original_version="$(jq -er '.original.version_id' "$plan")"
       [[ -n "$original_version" && "$original_version" != null ]]
       original="$work/original.tar.gz"
       aws s3api get-object --no-cli-pager --bucket kurl-sh --key "$key" --version-id "$original_version" "$original" > "$work/original-s3-receipt.json"
-      python3 "$publisher" restore-mirror --plan "$plan" --original "$original"
+      python3 "$publisher" "$BACKFILL_PHASE" --plan "$plan" --original "$original"
     else
       python3 "$publisher" "$BACKFILL_PHASE" --plan "$plan"
     fi
