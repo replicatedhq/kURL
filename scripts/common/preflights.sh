@@ -104,7 +104,7 @@ function bailIfUnsupportedOS() {
         ol8.0|ol8.1|ol8.2|ol8.3|ol8.4|ol8.5|ol8.6|ol8.7|ol8.8|ol8.9|ol8.10)
             ;;
         *)
-            bail "Kubernetes install is not supported on ${LSB_DIST} ${DIST_VERSION}. The list of supported operating systems can be viewed at https://kurl.sh/docs/install-with-kurl/system-requirements."
+            bail "Kubernetes install is not supported on ${LSB_DIST} ${DIST_VERSION}. Install on a supported operating system version."
             ;;
     esac
 }
@@ -205,7 +205,7 @@ function prompt_if_docker_unsupported_os() {
     fi
 
     logWarn "Docker ${DOCKER_VERSION} is not supported on ${LSB_DIST} ${DIST_VERSION}."
-    logWarn "The containerd addon is recommended. https://kurl.sh/docs/add-ons/containerd"
+    logWarn "Use the containerd add-on in the installer spec instead of Docker."
 
     if commandExists "docker" ; then
         return
@@ -432,7 +432,7 @@ function host_nameservers_reachable() {
         return 0
     fi
     if ! discover_non_loopback_nameservers; then
-        bail "\nAt least one nameserver must be accessible on a non-loopback address. Use the \"nameserver\" flag in the installer spec to override the loopback nameservers discovered on the host: https://kurl.sh/docs/add-ons/kurl"
+        bail "\nAt least one nameserver must be accessible on a non-loopback address. Set kurl.nameserver in the installer spec to a reachable DNS server address to override the loopback nameservers discovered on the host."
     fi
 }
 

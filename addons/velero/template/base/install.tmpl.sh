@@ -47,7 +47,7 @@ function velero_pre_init() {
 # object store during this upgrade (when possible) or block with an actionable message.
 function velero_pre_init_117_gate() {
     if [ "$KOTSADM_DISABLE_S3" == 1 ]; then
-        bail "Velero $VELERO_VERSION does not support the NFS, Host Path or Internal Storage snapshot destinations selected with kotsadm.disableS3. Velero 1.17+ uses Kopia, which requires an S3-compatible object store. Add Minio or Rook to the installer, configure an external S3-compatible object store, or pin Velero to a version earlier than 1.17. See https://community.replicated.com/t/upgrade-guide-velero-1-16-to-1-17-on-kurl-kots-with-lvp-snapshots/1647 for more information."
+        bail "Velero $VELERO_VERSION does not support the NFS, Host Path or Internal Storage snapshot destinations selected with kotsadm.disableS3. Velero 1.17+ uses Kopia, which requires an S3-compatible object store. Add Minio or Rook to the installer, configure an external S3-compatible object store, or pin Velero to a version earlier than 1.17."
     fi
 
     if ! velero_using_local_volume_provider; then
@@ -63,7 +63,7 @@ function velero_pre_init_117_gate() {
     fi
 
     if ! velero_object_store_available_for_migration; then
-        bail "Velero $VELERO_VERSION cannot be used with the $lvp_destination snapshot destination because Velero 1.17+ uses Kopia, which does not support it. Snapshots taken with the $lvp_destination destination will not be restorable after the upgrade. To upgrade, add Minio or Rook to the installer, configure an external S3-compatible object store, or pin Velero to a version earlier than 1.17. Manual migration steps: https://community.replicated.com/t/upgrade-guide-velero-1-16-to-1-17-on-kurl-kots-with-lvp-snapshots/1647"
+        bail "Velero $VELERO_VERSION cannot be used with the $lvp_destination snapshot destination because Velero 1.17+ uses Kopia, which does not support it. Snapshots taken with the $lvp_destination destination will not be restorable after the upgrade. To upgrade, add Minio or Rook to the installer, configure an external S3-compatible object store, or pin Velero to a version earlier than 1.17."
     fi
 
     bail "Velero $VELERO_VERSION cannot be upgraded from the $lvp_destination snapshot destination until kotsadm is upgraded to $VELERO_MIN_KOTSADM_VERSION or later, because older versions of kotsadm re-configure Velero back onto the $lvp_destination destination even when an object store is present. Re-run the installer with kotsadm $VELERO_MIN_KOTSADM_VERSION or later, or pin Velero to a version earlier than 1.17."
@@ -351,7 +351,7 @@ function velero_migrate_lvp_to_object_store() {
     printf "\n"
     printf "Continue?"
     if ! confirmN; then
-        bail "Local Volume Provider migration declined. Re-run the installer and accept the prompt to migrate, run with the 'yes' flag to accept automatically, or pin Velero to a version earlier than 1.17. Manual migration steps: https://community.replicated.com/t/upgrade-guide-velero-1-16-to-1-17-on-kurl-kots-with-lvp-snapshots/1647"
+        bail "Local Volume Provider migration declined. Re-run the installer and accept the prompt to migrate, run with the 'yes' flag to accept automatically, or pin Velero to a version earlier than 1.17."
     fi
 
     local backup_dir="$DIR/kustomize/velero/lvp-migration-backup"

@@ -116,9 +116,7 @@ detectLsbDist() {
     if [ -z "$LSB_DIST" ]; then
         echo >&2 "$(echo | sed "i$_error_msg")"
         echo >&2 ""
-        echo >&2 "Please visit the following URL for more detailed installation instructions:"
-        echo >&2 ""
-        echo >&2 "  https://kurl.sh/docs/install-with-kurl/system-requirements"
+        echo >&2 "Install on a supported Linux distribution and version."
         exit 1
     fi
 }

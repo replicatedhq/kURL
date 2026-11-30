@@ -121,7 +121,8 @@ function check_proxy_config() {
         logWarn "$error_message"
         echo ""
         logWarn "Please review the proxy configuration and ensure that it is valid."
-        logWarn "More info: https://kurl.sh/docs/install-with-kurl/proxy-installs"
+        logWarn "Check that kurl.proxyAddress in the installer spec (or the HTTP_PROXY/HTTPS_PROXY environment variables) points to a reachable proxy,"
+        logWarn "and add any hosts that must bypass the proxy to kurl.additionalNoProxyAddresses."
         return
     fi
     logSuccess "Unable to identify proxy problems"

@@ -335,9 +335,10 @@ function maybe_cleanup_rook() {
                 logWarn ""
                 logWarn "If you are sure that Object Store data is not used, you can manually perform this operation"
                 logWarn "by running the remove_rook_ceph task:"
-                logWarn "$ curl <installer>/task.sh | sudo bash -s remove_rook_ceph, i.e.:"
+                logWarn "  curl <installer>/tasks.sh | sudo bash -s remove_rook_ceph"
                 logWarn ""
-                logWarn "curl https://kurl.sh/latest/tasks.sh | sudo bash -s remove_rook_ceph"
+                logWarn "For airgapped installations, run this from the directory where the installer bundle was extracted:"
+                logWarn "  cat ./tasks.sh | sudo bash -s remove_rook_ceph"
             fi
         fi
         logFail "Unable to remove Rook."
