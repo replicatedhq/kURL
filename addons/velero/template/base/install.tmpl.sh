@@ -430,7 +430,8 @@ function velero_install() {
         if ! velero_version_ge "1.17.0" && [ "$KOTSADM_DISABLE_S3" == 1 ] && velero_rwx_storage_class_exists ; then
             bslArgs="--provider replicated.com/pvc --bucket velero-internal-snapshots --backup-location-config storageSize=${VELERO_PVC_SIZE},resticRepoPrefix=/var/velero-local-volume-provider/velero-internal-snapshots/restic"
         elif object_store_exists; then
-            local ip=$($DIR/bin/kurl netutil format-ip-address $OBJECT_STORE_CLUSTER_IP)
+            local ip
+            ip=$($DIR/bin/kurl netutil format-ip-address $OBJECT_STORE_CLUSTER_IP)
             bslArgs="--provider aws --bucket $VELERO_LOCAL_BUCKET --backup-location-config region=us-east-1,s3Url=${OBJECT_STORE_CLUSTER_HOST},publicUrl=http://${ip},s3ForcePathStyle=true"
         fi
     fi
@@ -627,8 +628,7 @@ function velero_should_migrate_from_object_store() {
 }
 
 function velero_did_migrate_from_object_store() {
-
-    # If KOTSADM_DISABLE_S3 is set, force the migration
+    # Returns 0 if velero_migrate_from_object_store added the migration patch to this run's kustomization
     if [ -f "$DIR/kustomize/velero/kustomization.yaml" ] && cat "$DIR/kustomize/velero/kustomization.yaml" | grep -q "s3-migration-deployment-patch.yaml"; then
         return 0
     fi

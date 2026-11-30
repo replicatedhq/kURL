@@ -7,6 +7,6 @@ spec:
   objectStorage:
     bucket: velero-internal-snapshots
   config:
-    storageClassName: longhorn
+    storageClassName: ${VELERO_PVC_STORAGE_CLASS}
     storageSize: ${VELERO_PVC_SIZE}
     resticRepoPrefix: /var/velero-local-volume-provider/velero-internal-snapshots/restic
