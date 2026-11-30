@@ -9,7 +9,7 @@ const match = (id, severity) => ({ vulnerability: { id, severity } });
 describe("summarize", () => {
     const results = [
         {
-            meta: { addon: "calico", version: "3.9.1", image: "calico/node:v3.9.1", alert: true },
+            meta: { addon: "flannel", version: "0.28.9", image: "flannel:v0.28.9", alert: true },
             grype: { matches: [
                 match("CVE-1", "High"),
                 match("CVE-1", "High"), // same CVE in a second package
@@ -33,13 +33,13 @@ describe("summarize", () => {
     const images = summarize(results);
 
     it("counts unique CVEs per severity", () => {
-        const calico = images.find((image) => image.addon === "calico");
-        expect(calico.critical).to.equal(1);
-        expect(calico.high).to.equal(1);
+        const flannel = images.find((image) => image.addon === "flannel");
+        expect(flannel.critical).to.equal(1);
+        expect(flannel.high).to.equal(1);
     });
 
     it("skips no-alert add-ons and images without high or critical findings", () => {
-        expect(images.map((image) => image.addon)).to.deep.equal(["contour", "calico"]);
+        expect(images.map((image) => image.addon)).to.deep.equal(["contour", "flannel"]);
     });
 });
 
@@ -47,11 +47,11 @@ describe("buildMessage", () => {
     it("includes totals, the run link and one line per image", () => {
         const message = buildMessage([
             { addon: "contour", version: "1.33.7", image: "contour:v1.33.7", critical: 2, high: 0 },
-            { addon: "calico", version: "3.9.1", image: "calico/node:v3.9.1", critical: 1, high: 1 },
+            { addon: "flannel", version: "0.28.9", image: "flannel:v0.28.9", critical: 1, high: 1 },
         ], "https://example.com/run");
         expect(message).to.contain("3 critical / 1 high fixable CVEs across 2 images");
         expect(message).to.contain("<https://example.com/run|workflow run>");
-        expect(message).to.contain("• `calico/node:v3.9.1` (calico 3.9.1): 1 critical, 1 high");
+        expect(message).to.contain("• `flannel:v0.28.9` (flannel 0.28.9): 1 critical, 1 high");
     });
 });
 

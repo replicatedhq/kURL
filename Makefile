@@ -97,11 +97,6 @@ dist/nodeless-%.tar.gz: build/addons
 	bin/save-manifest-assets.sh "nodeless-$*" addons/nodeless/$*/Manifest $(CURDIR)/build/addons/nodeless/$*
 	tar cf - -C build addons/nodeless/$* | gzip > dist/nodeless-$*.tar.gz
 
-dist/calico-%.tar.gz: build/addons
-	mkdir -p dist
-	bin/save-manifest-assets.sh "calico-$*" addons/calico/$*/Manifest $(CURDIR)/build/addons/calico/$*
-	tar cf - -C build addons/calico/$* | gzip > dist/calico-$*.tar.gz
-
 dist/velero-%.tar.gz: build/addons
 	bin/save-manifest-assets.sh "velero-$*" addons/velero/$*/Manifest $(CURDIR)/build/addons/velero/$*
 	mkdir -p dist
@@ -721,7 +716,6 @@ test-shell: ## Run tests for code in shell. (Requires shUnit2 to be installed).
 	./addons/containerd/all-versions-v1beta4-test.sh
 	./addons/aws/0.1.0/install-test.sh
 	./addons/aws/0.0.1/install-test.sh
-	./addons/calico/3.9.1/install-test.sh
 	./addons/nodeless/0.0.1/install-test.sh
 	./scripts/common/proxy-test.sh
 	./scripts/common/yaml-test.sh

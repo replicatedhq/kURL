@@ -40,7 +40,6 @@ function kubeadm_addon_for_each() {
     fi
     $cmd aws "$AWS_VERSION"
     $cmd nodeless "$NODELESS_VERSION"
-    $cmd calico "$CALICO_VERSION" "$CALICO_S3_OVERRIDE"
     $cmd weave "$WEAVE_VERSION" "$WEAVE_S3_OVERRIDE"
     $cmd flannel "$FLANNEL_VERSION" "$FLANNEL_S3_OVERRIDE"
     $cmd antrea "$ANTREA_VERSION" "$ANTREA_S3_OVERRIDE"
