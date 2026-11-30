@@ -154,4 +154,25 @@ function test_velero_should_wait_for_node_agent_daemonset_no_daemonset() {
         "$(velero_should_wait_for_node_agent_daemonset >/dev/null; echo $?)"
 }
 
+# velero_print_lvp_migration_next_steps prints the next step after the Local Volume Provider
+# migration: where the old snapshot data was kept and how to keep snapshots off the cluster.
+function test_velero_print_lvp_migration_next_steps_not_migrated() {
+    unset VELERO_LVP_MIGRATED VELERO_LVP_OLD_DESTINATION VELERO_LVP_OLD_DATA_LOCATION VELERO_LVP_BACKUP_DIR
+    assertEquals "prints nothing when no migration ran" "" "$(velero_print_lvp_migration_next_steps 2>&1)"
+}
+
+function test_velero_print_lvp_migration_next_steps_nfs() {
+    VELERO_LVP_MIGRATED=1
+    VELERO_LVP_OLD_DESTINATION="Network File System (NFS)"
+    VELERO_LVP_OLD_DATA_LOCATION="nfs.example.com:/exports/snapshots"
+    VELERO_LVP_BACKUP_DIR="/root/kurl/kustomize/velero/lvp-migration-backup"
+    local out
+    out=$(velero_print_lvp_migration_next_steps 2>&1)
+    assertContains "names the old destination" "$out" "instead of the Network File System (NFS) destination"
+    assertContains "says where the old data was kept" "$out" "nfs.example.com:/exports/snapshots"
+    assertContains "says where the old config was saved" "$out" "/root/kurl/kustomize/velero/lvp-migration-backup"
+    assertContains "points at an external S3-compatible store" "$out" "external S3-compatible object store under Snapshots settings"
+    unset VELERO_LVP_MIGRATED VELERO_LVP_OLD_DESTINATION VELERO_LVP_OLD_DATA_LOCATION VELERO_LVP_BACKUP_DIR
+}
+
 . shunit2

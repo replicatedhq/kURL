@@ -175,6 +175,8 @@ function velero() {
             logSuccess "Velero node-agent daemonset updated"
         fi
     fi
+
+    velero_print_lvp_migration_next_steps
 }
 
 # Returns 0 if the node-agent daemonset wait for the Local Volume Provider
@@ -363,6 +365,10 @@ function velero_migrate_lvp_to_object_store() {
         if [ "$bsl_provider" != "replicated.com/pvc" ]; then
             # hostpath and nfs destinations keep their data outside the cluster; the path
             # is recorded in the saved BackupStorageLocation
+            local old_path old_server
+            old_path=$(kubectl -n "$VELERO_NAMESPACE" get backupstoragelocation default -ojsonpath='{.spec.config.path}' 2>/dev/null) || true
+            old_server=$(kubectl -n "$VELERO_NAMESPACE" get backupstoragelocation default -ojsonpath='{.spec.config.server}' 2>/dev/null) || true
+            VELERO_LVP_OLD_DATA_LOCATION="${old_server:+$old_server:}${old_path}"
             logWarn "Existing snapshot data for the ${lvp_destination} destination is retained at its configured location; see $backup_dir/backupstoragelocation-default.yaml"
         fi
     fi
@@ -394,12 +400,32 @@ function velero_migrate_lvp_to_object_store() {
             kubectl patch pv "$velero_pv_name" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
             kubectl get pv "$velero_pv_name" -o yaml > "$backup_dir/pv-${velero_pv_name}.yaml"
             logSuccess "Old snapshot data retained in volume $velero_pv_name"
+            VELERO_LVP_OLD_DATA_LOCATION="persistent volume $velero_pv_name"
         fi
         kubectl -n "$VELERO_NAMESPACE" patch pvc velero-internal-snapshots -p '{"metadata":{"finalizers":null}}' 2>/dev/null || true
         kubectl -n "$VELERO_NAMESPACE" delete pvc velero-internal-snapshots --ignore-not-found --timeout=2m || true
     fi
 
+    VELERO_LVP_MIGRATED=1
+    VELERO_LVP_OLD_DESTINATION="$lvp_destination"
+    VELERO_LVP_BACKUP_DIR=$(realpath "$backup_dir" 2>/dev/null || echo "$backup_dir")
     logSuccess "Local Volume Provider migration complete; Velero will be re-configured to use the in-cluster object store"
+}
+
+# Prints what changed and what to do next after the Local Volume Provider migration, so
+# that a customer coming from the Internal Storage, Host Path or NFS destination knows
+# where the old snapshot data was kept and how to keep snapshots off the cluster.
+function velero_print_lvp_migration_next_steps() {
+    if [ "${VELERO_LVP_MIGRATED:-}" != "1" ]; then
+        return 0
+    fi
+    printf "\n"
+    logWarn "Velero snapshots now go to the in-cluster object store instead of the ${VELERO_LVP_OLD_DESTINATION} destination."
+    if [ -n "${VELERO_LVP_OLD_DATA_LOCATION:-}" ]; then
+        logWarn "Snapshot data from the ${VELERO_LVP_OLD_DESTINATION} destination was kept (${VELERO_LVP_OLD_DATA_LOCATION}). It can't be restored with Velero 1.17 or later."
+    fi
+    logWarn "The previous Velero configuration was saved to ${VELERO_LVP_BACKUP_DIR}."
+    logWarn "To keep snapshots off the cluster, configure an external S3-compatible object store under Snapshots settings in the Admin Console. NFS and Host Path destinations are not supported with Velero 1.17 or later."
 }
 
 function velero_install() {
