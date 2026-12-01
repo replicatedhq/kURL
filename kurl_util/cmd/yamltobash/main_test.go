@@ -218,6 +218,22 @@ func Test_convertToBash(t *testing.T) {
 			wantError: true,
 		},
 		{
+			name: "errors if the removed aws add-on s3Override is set",
+			inputMap: map[string]interface{}{
+				"AWS.S3Override": "https://example.com/aws.tar.gz",
+			},
+			wantedMap: nil,
+			wantError: true,
+		},
+		{
+			name: "errors if the removed aws add-on excludeStorageClass is set",
+			inputMap: map[string]interface{}{
+				"AWS.ExcludeStorageClass": true,
+			},
+			wantedMap: nil,
+			wantError: true,
+		},
+		{
 			name: "K3S.Version",
 			inputMap: map[string]interface{}{
 				"K3S.Version": "v1.19.7+rke2r1",
