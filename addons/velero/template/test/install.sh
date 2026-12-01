@@ -161,7 +161,8 @@ function test_velero_print_lvp_migration_next_steps_not_migrated() {
     assertEquals "prints nothing when no migration ran" "" "$(velero_print_lvp_migration_next_steps 2>&1)"
 }
 
-function test_velero_print_lvp_migration_next_steps_nfs() {
+function test_velero_print_lvp_migration_next_steps_nfs_with_minio() {
+    kubernetes_resource_exists() { [ "$1 $2 $3" = "minio deployment minio" ]; }
     VELERO_LVP_MIGRATED=1
     VELERO_LVP_OLD_DESTINATION="Network File System (NFS)"
     VELERO_LVP_OLD_DATA_LOCATION="nfs.example.com:/exports/snapshots"
@@ -171,7 +172,51 @@ function test_velero_print_lvp_migration_next_steps_nfs() {
     assertContains "names the old destination" "$out" "instead of the Network File System (NFS) destination"
     assertContains "says where the old data was kept" "$out" "nfs.example.com:/exports/snapshots"
     assertContains "says where the old config was saved" "$out" "/root/kurl/kustomize/velero/lvp-migration-backup"
-    assertContains "points at an external S3-compatible store" "$out" "external S3-compatible object store under Snapshots settings"
+    assertContains "says to select the old destination again" "$out" "To keep using the Network File System (NFS) destination, select it again under Snapshots settings"
+    assertContains "mentions an external S3-compatible store" "$out" "external S3-compatible object store under Snapshots settings"
+    assertNotContains "does not say MinIO is needed" "$out" "need the MinIO add-on"
+    unset -f kubernetes_resource_exists
+    unset VELERO_LVP_MIGRATED VELERO_LVP_OLD_DESTINATION VELERO_LVP_OLD_DATA_LOCATION VELERO_LVP_BACKUP_DIR
+}
+
+function test_velero_print_lvp_migration_next_steps_hostpath_with_ha_minio() {
+    kubernetes_resource_exists() { [ "$1 $2 $3" = "minio statefulset ha-minio" ]; }
+    VELERO_LVP_MIGRATED=1
+    VELERO_LVP_OLD_DESTINATION="Host Path"
+    VELERO_LVP_BACKUP_DIR="/root/kurl/kustomize/velero/lvp-migration-backup"
+    local out
+    out=$(velero_print_lvp_migration_next_steps 2>&1)
+    assertContains "says to select Host Path again" "$out" "To keep using the Host Path destination, select it again"
+    unset -f kubernetes_resource_exists
+    unset VELERO_LVP_MIGRATED VELERO_LVP_OLD_DESTINATION VELERO_LVP_BACKUP_DIR
+}
+
+function test_velero_print_lvp_migration_next_steps_nfs_rook_only() {
+    kubernetes_resource_exists() { return 1; }
+    VELERO_LVP_MIGRATED=1
+    VELERO_LVP_OLD_DESTINATION="Network File System (NFS)"
+    VELERO_LVP_BACKUP_DIR="/root/kurl/kustomize/velero/lvp-migration-backup"
+    local out
+    out=$(velero_print_lvp_migration_next_steps 2>&1)
+    assertContains "points at an external S3-compatible store" "$out" "To keep snapshots off the cluster, configure an external S3-compatible object store"
+    assertContains "says NFS needs MinIO" "$out" "NFS and Host Path destinations need the MinIO add-on with Velero 1.17 or later"
+    assertNotContains "does not say to select NFS again" "$out" "select it again"
+    unset -f kubernetes_resource_exists
+    unset VELERO_LVP_MIGRATED VELERO_LVP_OLD_DESTINATION VELERO_LVP_BACKUP_DIR
+}
+
+function test_velero_print_lvp_migration_next_steps_internal_storage() {
+    kubernetes_resource_exists() { return 0; }
+    VELERO_LVP_MIGRATED=1
+    VELERO_LVP_OLD_DESTINATION="Internal Storage"
+    VELERO_LVP_OLD_DATA_LOCATION="persistent volume pvc-123"
+    VELERO_LVP_BACKUP_DIR="/root/kurl/kustomize/velero/lvp-migration-backup"
+    local out
+    out=$(velero_print_lvp_migration_next_steps 2>&1)
+    assertContains "points at an external S3-compatible store" "$out" "To keep snapshots off the cluster, configure an external S3-compatible object store"
+    assertNotContains "does not say to select Internal Storage again" "$out" "select it again"
+    assertNotContains "does not mention NFS" "$out" "need the MinIO add-on"
+    unset -f kubernetes_resource_exists
     unset VELERO_LVP_MIGRATED VELERO_LVP_OLD_DESTINATION VELERO_LVP_OLD_DATA_LOCATION VELERO_LVP_BACKUP_DIR
 }
 

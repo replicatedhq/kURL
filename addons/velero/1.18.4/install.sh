@@ -425,7 +425,22 @@ function velero_print_lvp_migration_next_steps() {
         logWarn "Snapshot data from the ${VELERO_LVP_OLD_DESTINATION} destination was kept (${VELERO_LVP_OLD_DATA_LOCATION}). It can't be restored with Velero 1.17 or later."
     fi
     logWarn "The previous Velero configuration was saved to ${VELERO_LVP_BACKUP_DIR}."
-    logWarn "To keep snapshots off the cluster, configure an external S3-compatible object store under Snapshots settings in the Admin Console. NFS and Host Path destinations are not supported with Velero 1.17 or later."
+    if [ "${VELERO_LVP_OLD_DESTINATION}" != "Internal Storage" ] && velero_minio_addon_present; then
+        logWarn "To keep using the ${VELERO_LVP_OLD_DESTINATION} destination, select it again under Snapshots settings in the Admin Console. You can also configure an external S3-compatible object store under Snapshots settings."
+        return 0
+    fi
+    logWarn "To keep snapshots off the cluster, configure an external S3-compatible object store under Snapshots settings in the Admin Console."
+    if [ "${VELERO_LVP_OLD_DESTINATION}" != "Internal Storage" ]; then
+        logWarn "NFS and Host Path destinations need the MinIO add-on with Velero 1.17 or later."
+    fi
+}
+
+# Returns 0 if the MinIO add-on is running. kotsadm only serves NFS and Host Path snapshot
+# destinations on Velero 1.17+ through its file system MinIO, which it enables when it finds
+# the add-on in the minio namespace.
+function velero_minio_addon_present() {
+    kubernetes_resource_exists minio deployment minio || \
+        kubernetes_resource_exists minio statefulset ha-minio
 }
 
 function velero_install() {
