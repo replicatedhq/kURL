@@ -116,11 +116,14 @@
     # Read it from the merged config: containerd 1.x has sandbox_image in config.toml, 2.x
     # has `sandbox` under the cri.v1.images pinned_images table in a conf.d drop-in.
     # The runner uses `bash -e -o pipefail`, so every probe below must succeed on no match.
-    # stderr stays out of CONFIG_DUMP: containerd logs config-migration warnings there.
-    if ! CONFIG_DUMP="$(containerd config dump)"; then
-      echo "failed to dump the containerd config"
+    # stderr stays out of CONFIG_DUMP (containerd logs config-migration warnings there),
+    # but is kept aside so a failed dump reports why.
+    CONFIG_DUMP_STDERR="$(mktemp)"
+    if ! CONFIG_DUMP="$(containerd config dump 2>"$CONFIG_DUMP_STDERR")"; then
+      echo "failed to dump the containerd config: $(cat "$CONFIG_DUMP_STDERR")"
       exit 1
     fi
+    rm -f "$CONFIG_DUMP_STDERR"
     PAUSE_IMAGE="$(echo "$CONFIG_DUMP" | awk -F"[\"']" '/^[[:space:]]*sandbox_image[[:space:]]*=/ { print $2; exit }')"
     if [ -z "$PAUSE_IMAGE" ]; then
       PAUSE_IMAGE="$(echo "$CONFIG_DUMP" | awk -F"[\"']" '
