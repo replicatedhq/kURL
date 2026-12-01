@@ -135,8 +135,10 @@ func checkIfSkippedVariable(yamlString string) bool {
 		"SelinuxConfig.Selinux",
 		"SelinuxConfig.SemanageCmds",
 		"SelinuxConfig.Type",
-		"K3S.Version",  // removed support for k3s
-		"RKE2.Version", // removed support for rke2
+		"K3S.Version",       // removed support for k3s
+		"RKE2.Version",      // removed support for rke2
+		"Calico.S3Override", // removed the calico add-on
+		"Calico.Version",    // removed the calico add-on
 	}
 
 	for _, variable := range skippedVariables {
@@ -151,10 +153,11 @@ func convertToBash(kurlValues map[string]interface{}, fieldsSet map[string]bool)
 	if kurlValues == nil {
 		return nil, errors.New("kurlValues map was nil")
 	}
+	if v, _ := kurlValues["Calico.Version"].(string); v != "" {
+		return nil, errors.New("the calico add-on has been removed from kURL, remove spec.calico from the Installer")
+	}
 
 	bashLookup := map[string]string{
-		"Calico.S3Override":                               "CALICO_S3_OVERRIDE",
-		"Calico.Version":                                  "CALICO_VERSION",
 		"Collectd.S3Override":                             "COLLECTD_S3_OVERRIDE",
 		"Collectd.Version":                                "COLLECTD_VERSION",
 		"CertManager.S3Override":                          "CERT_MANAGER_S3_OVERRIDE",

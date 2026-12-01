@@ -69,7 +69,7 @@ function check_addon() {
 }
 
 # These addons aren't part of the spec. (containerd doesn't use addon.sh)
-ADDON_DENY_LIST="aws calico nodeless"
+ADDON_DENY_LIST="aws nodeless"
 
 # Checks if there is an update to a addon that meets all of the right criteria and reports to the action
 # - Not an update to the template or build-images
