@@ -87,11 +87,6 @@ dist/collectd-%.tar.gz: build/addons
 	bin/save-manifest-assets.sh "collectd-$*" addons/collectd/$*/Manifest build/addons/collectd/$*
 	tar cf - -C build addons/collectd/$* | gzip > dist/collectd-$*.tar.gz
 
-dist/calico-%.tar.gz: build/addons
-	mkdir -p dist
-	bin/save-manifest-assets.sh "calico-$*" addons/calico/$*/Manifest $(CURDIR)/build/addons/calico/$*
-	tar cf - -C build addons/calico/$* | gzip > dist/calico-$*.tar.gz
-
 dist/velero-%.tar.gz: build/addons
 	bin/save-manifest-assets.sh "velero-$*" addons/velero/$*/Manifest $(CURDIR)/build/addons/velero/$*
 	mkdir -p dist
@@ -709,7 +704,6 @@ test-shell: ## Run tests for code in shell. (Requires shUnit2 to be installed).
 	./scripts/distro/kubeadm/distro-test.sh
 	./addons/containerd/template/base/install-test.sh
 	./addons/containerd/all-versions-v1beta4-test.sh
-	./addons/calico/3.9.1/install-test.sh
 	./scripts/common/proxy-test.sh
 	./scripts/common/yaml-test.sh
 	./scripts/common/rook-upgrade-test.sh

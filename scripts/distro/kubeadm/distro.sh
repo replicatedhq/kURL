@@ -38,7 +38,6 @@ function kubeadm_addon_for_each() {
     if [ "$cmd" != "addon_install" ]; then # this is run in install_cri
         $cmd containerd "$CONTAINERD_VERSION" "$CONTAINERD_S3_OVERRIDE"
     fi
-    $cmd calico "$CALICO_VERSION" "$CALICO_S3_OVERRIDE"
     $cmd weave "$WEAVE_VERSION" "$WEAVE_S3_OVERRIDE"
     $cmd flannel "$FLANNEL_VERSION" "$FLANNEL_S3_OVERRIDE"
     $cmd antrea "$ANTREA_VERSION" "$ANTREA_S3_OVERRIDE"

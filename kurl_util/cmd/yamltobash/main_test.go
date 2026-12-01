@@ -210,6 +210,14 @@ func Test_convertToBash(t *testing.T) {
 			wantError: false,
 		},
 		{
+			name: "errors if the removed calico add-on is set",
+			inputMap: map[string]interface{}{
+				"Calico.Version": "3.9.1",
+			},
+			wantedMap: nil,
+			wantError: true,
+		},
+		{
 			name: "errors if the removed aws add-on is set",
 			inputMap: map[string]interface{}{
 				"AWS.Version": "0.1.0",

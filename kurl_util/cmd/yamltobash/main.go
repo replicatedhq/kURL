@@ -140,6 +140,8 @@ func checkIfSkippedVariable(yamlString string) bool {
 		"AWS.ExcludeStorageClass", // removed the aws add-on
 		"AWS.S3Override",          // removed the aws add-on
 		"AWS.Version",             // removed the aws add-on
+		"Calico.S3Override",       // removed the calico add-on
+		"Calico.Version",          // removed the calico add-on
 	}
 
 	for _, variable := range skippedVariables {
@@ -160,10 +162,11 @@ func convertToBash(kurlValues map[string]interface{}, fieldsSet map[string]bool)
 	if awsVersion != "" || awsS3Override != "" || awsExcludeStorageClass {
 		return nil, errors.New("the aws add-on has been removed from kURL, remove spec.aws from the Installer")
 	}
+	if v, _ := kurlValues["Calico.Version"].(string); v != "" {
+		return nil, errors.New("the calico add-on has been removed from kURL, remove spec.calico from the Installer")
+	}
 
 	bashLookup := map[string]string{
-		"Calico.S3Override":                               "CALICO_S3_OVERRIDE",
-		"Calico.Version":                                  "CALICO_VERSION",
 		"Collectd.S3Override":                             "COLLECTD_S3_OVERRIDE",
 		"Collectd.Version":                                "COLLECTD_VERSION",
 		"CertManager.S3Override":                          "CERT_MANAGER_S3_OVERRIDE",
