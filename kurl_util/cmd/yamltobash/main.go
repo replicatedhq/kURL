@@ -156,10 +156,7 @@ func convertToBash(kurlValues map[string]interface{}, fieldsSet map[string]bool)
 	if kurlValues == nil {
 		return nil, errors.New("kurlValues map was nil")
 	}
-	awsVersion, _ := kurlValues["AWS.Version"].(string)
-	awsS3Override, _ := kurlValues["AWS.S3Override"].(string)
-	awsExcludeStorageClass, _ := kurlValues["AWS.ExcludeStorageClass"].(bool)
-	if awsVersion != "" || awsS3Override != "" || awsExcludeStorageClass {
+	if v, _ := kurlValues["AWS.Version"].(string); v != "" {
 		return nil, errors.New("the aws add-on has been removed from kURL, remove spec.aws from the Installer")
 	}
 	if v, _ := kurlValues["Calico.Version"].(string); v != "" {
