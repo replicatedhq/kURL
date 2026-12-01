@@ -111,7 +111,9 @@ function get_patch_yaml() {
                 ;;
             kubernetes-cluster-name)
                 ;;
-            aws-exclude-storage-class) # no longer supported
+            # removed with the aws add-on
+            aws-exclude-storage-class)
+                logWarn "WARN: 'aws-exclude-storage-class' option is no longer supported"
                 ;;
             ignore-remote-load-images-prompt)
                 ;;
