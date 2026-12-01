@@ -30,7 +30,7 @@
       version: latest
       disableS3: true
     containerd:
-      version: 1.7.x
+      version: 1.7.27 # Ubuntu 20.04 has no containerd.io package newer than 1.7.27
     ekco:
       version: latest
   unsupportedOSIDs:
@@ -44,13 +44,13 @@
     - ubuntu-2404 # docker is not supported on Ubuntu 24.04
     - ubuntu-2604 # docker is not supported on Ubuntu 26.04
     # END GENERATED os-matrix: unsupported-capability
-- name: "Upgrade to 1.25 to 1.36, Migrate from Rook 1.12.x to OpenEBS + Minio"
+- name: "Upgrade to 1.26 to 1.36, Migrate from Rook 1.12.x to OpenEBS + Minio"
   flags: "yes"
   installerSpec:
     kubernetes:
-      version: 1.25.x
+      version: 1.26.x
     containerd:
-      version: 1.6.x
+      version: 1.7.x
     flannel:
       version: 0.21.x
     registry:
@@ -65,7 +65,7 @@
     kubernetes:
       version: 1.36.x
     containerd:
-      version: 1.7.x
+      version: 2.4.x
     flannel:
       version: latest
     registry:
@@ -107,7 +107,40 @@
        echo  Rook Data directories not removed.
        exit 1
     fi
+    # sc-140018: a kURL upgrade imports the new sandbox/pause image into containerd while
+    # the old daemon (with the old sandbox_image) is still running, so the new image is
+    # never pinned unless containerd_ensure_pause_image_pinned (scripts/common/containerd.sh)
+    # heals it on this run. This spec upgrades containerd 1.6.x -> 1.7.x and Kubernetes
+    # 1.25.x -> 1.36.x, so the pause image actually changes and containerd stays on the 1.x
+    # line throughout -- assert against the real ctr binary that the pause image config.toml
+    # now points at is actually pinned, so kubelet GC / `crictl rmi --prune` cannot remove it
+    # on an airgapped host that can never re-pull it.
+    PAUSE_IMAGE="$(grep sandbox_image /etc/containerd/config.toml | sed 's/[=\"]//g' | awk '{ print $2 }')"
+    if [ -z "$PAUSE_IMAGE" ]; then
+      echo "could not determine the sandbox pause image from /etc/containerd/config.toml"
+      exit 1
+    fi
+    if ! LIST_OUTPUT="$(ctr -n=k8s.io images list 2>&1)"; then
+      echo "failed to list containerd images: $LIST_OUTPUT"
+      exit 1
+    fi
+    # Exact ref only: this spec's sandbox_image is always the Kubernetes package's pause ref,
+    # which kURL imports under that exact name, and containerd's CRI resolves the sandbox image
+    # by that exact ref too. The product's repo+tag/digest fallbacks only matter for a
+    # user-overridden sandbox_image, which this spec never sets.
+    IMAGE_LINE="$(echo "$LIST_OUTPUT" | awk -v img="$PAUSE_IMAGE" '$1 == img')"
+    if [ -z "$IMAGE_LINE" ]; then
+      echo "pause image $PAUSE_IMAGE not found in containerd's image store after upgrade"
+      exit 1
+    fi
+    if ! echo "$IMAGE_LINE" | grep -q 'io.cri-containerd.pinned=pinned'; then
+      echo "pause image $PAUSE_IMAGE is not pinned after upgrade:"
+      echo "$IMAGE_LINE"
+      exit 1
+    fi
+    echo "pause image $PAUSE_IMAGE confirmed pinned after upgrade"
   unsupportedOSIDs:
+    - ubuntu-2004 # containerd 1.7.28+ does not install on ubuntu 20.04
     - amzn-20 # Kubernetes 1.35 does not support cgroup v1
     - centos-74 # Kubernetes 1.35 does not support cgroup v1
     - centos-78 # Kubernetes 1.35 does not support cgroup v1
@@ -115,10 +148,11 @@
     - ol-79 # Kubernetes 1.35 does not support cgroup v1
     - ubuntu-1804 # Kubernetes 1.35 does not support cgroup v1
     # kURL uses the OS-provided containerd (2.x) on these distros regardless of the requested version,
-    # and Kubernetes 1.25 with Rook 1.12 does not come up on containerd 2.x
-    - amazon-2023 # OS containerd 2.x is incompatible with Kubernetes 1.25
-    - ubuntu-2404 # OS containerd 2.x is incompatible with Kubernetes 1.25
-    - ubuntu-2604 # OS containerd 2.x is incompatible with Kubernetes 1.25
+    # so they do not exercise the containerd 1.7 -> 2.x upgrade this scenario tests
+    - amazon-2023 # OS containerd 2.x, no containerd 1.7 starting point
+    - ubuntu-2404 # OS containerd 2.x, no containerd 1.7 starting point
+    - ubuntu-2604 # OS containerd 2.x, no containerd 1.7 starting point
+# NOTE: excluded from every OS in os-latest, so this spec never runs. See sc-140974.
 - name: "Migrate from Longhorn + Minio to OpenEBS + Minio"
   flags: "yes"
   cpu: 6
@@ -245,6 +279,7 @@
     source /opt/kurl-testgrid/testhelpers.sh
     rhel_9_install_host_packages lvm2 conntrack-tools socat container-selinux git
   unsupportedOSIDs:
+    - ubuntu-2004 # containerd 1.7.28+ does not install on ubuntu 20.04
     - amzn-20 # latest Kubernetes (1.35+) does not support cgroup v1
     - centos-74 # latest Kubernetes (1.35+) does not support cgroup v1
     - centos-78 # latest Kubernetes (1.35+) does not support cgroup v1
@@ -271,6 +306,7 @@
     unset KUBECONFIG
     kubectl get namespaces
   unsupportedOSIDs:
+    - ubuntu-2004 # containerd 1.7.28+ does not install on ubuntu 20.04
     - amzn-20 # Kubernetes 1.35 does not support cgroup v1
     - centos-74 # Kubernetes 1.35 does not support cgroup v1
     - centos-78 # Kubernetes 1.35 does not support cgroup v1
@@ -294,6 +330,7 @@
     echo "test if the support bundle has 'troubleshoot.io/kind: support-bundle' label"
     kubectl get secrets -n kurl kurl-supportbundle-spec -oyaml | grep 'troubleshoot.io/kind: support-bundle'
   unsupportedOSIDs:
+    - ubuntu-2004 # containerd 1.7.28+ does not install on ubuntu 20.04
     - amzn-20 # Kubernetes 1.35 does not support cgroup v1
     - centos-74 # Kubernetes 1.35 does not support cgroup v1
     - centos-78 # Kubernetes 1.35 does not support cgroup v1
@@ -313,6 +350,7 @@
     registry:
       version: 2.8.3
   unsupportedOSIDs:
+    - ubuntu-2004 # containerd 1.7.28+ does not install on ubuntu 20.04
     - amzn-20 # Kubernetes 1.35 does not support cgroup v1
     - centos-74 # Rook 1.8+ not supported on 3.10.0-693.el7.x86_64 kernel / Kubernetes 1.35 does not support cgroup v1
     - centos-78 # Kubernetes 1.35 does not support cgroup v1
@@ -340,6 +378,7 @@
     flannel:
       version: latest
   unsupportedOSIDs:
+    - ubuntu-2004 # containerd 1.7.28+ does not install on ubuntu 20.04
     - amzn-20 # Kubernetes 1.35 does not support cgroup v1
     - centos-74 # Kubernetes 1.35 does not support cgroup v1
     - centos-78 # Kubernetes 1.35 does not support cgroup v1
@@ -362,6 +401,7 @@
     flannel:
       version: latest
   unsupportedOSIDs:
+    - ubuntu-2004 # containerd 1.7.28+ does not install on ubuntu 20.04
     - amzn-20 # Kubernetes 1.35 does not support cgroup v1
     - centos-74 # Kubernetes 1.35 does not support cgroup v1
     - centos-78 # Kubernetes 1.35 does not support cgroup v1
