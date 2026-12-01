@@ -47,7 +47,7 @@ function velero_pre_init() {
 # object store during this upgrade (when possible) or block with an actionable message.
 function velero_pre_init_117_gate() {
     if [ "$KOTSADM_DISABLE_S3" == 1 ]; then
-        bail "Velero $VELERO_VERSION does not support the NFS, Host Path or Internal Storage snapshot destinations selected with kotsadm.disableS3. Velero 1.17+ uses Kopia, which requires an S3-compatible object store. Add Minio or Rook to the installer, configure an external S3-compatible object store, or pin Velero to a version earlier than 1.17. See https://community.replicated.com/t/upgrade-guide-velero-1-16-to-1-17-on-kurl-kots-with-lvp-snapshots/1647 for more information."
+        bail "Velero $VELERO_VERSION does not support the NFS, Host Path or Internal Storage snapshot destinations selected with kotsadm.disableS3. Velero 1.17+ uses Kopia, which requires an S3-compatible object store. Add Minio or Rook to the installer, configure an external S3-compatible object store, or pin Velero to a version earlier than 1.17."
     fi
 
     if ! velero_using_local_volume_provider; then
@@ -63,7 +63,7 @@ function velero_pre_init_117_gate() {
     fi
 
     if ! velero_object_store_available_for_migration; then
-        bail "Velero $VELERO_VERSION cannot be used with the $lvp_destination snapshot destination because Velero 1.17+ uses Kopia, which does not support it. Snapshots taken with the $lvp_destination destination will not be restorable after the upgrade. To upgrade, add Minio or Rook to the installer, configure an external S3-compatible object store, or pin Velero to a version earlier than 1.17. Manual migration steps: https://community.replicated.com/t/upgrade-guide-velero-1-16-to-1-17-on-kurl-kots-with-lvp-snapshots/1647"
+        bail "Velero $VELERO_VERSION cannot be used with the $lvp_destination snapshot destination because Velero 1.17+ uses Kopia, which does not support it. Snapshots taken with the $lvp_destination destination will not be restorable after the upgrade. To upgrade, add Minio or Rook to the installer, configure an external S3-compatible object store, or pin Velero to a version earlier than 1.17."
     fi
 
     bail "Velero $VELERO_VERSION cannot be upgraded from the $lvp_destination snapshot destination until kotsadm is upgraded to $VELERO_MIN_KOTSADM_VERSION or later, because older versions of kotsadm re-configure Velero back onto the $lvp_destination destination even when an object store is present. Re-run the installer with kotsadm $VELERO_MIN_KOTSADM_VERSION or later, or pin Velero to a version earlier than 1.17."
@@ -175,6 +175,8 @@ function velero() {
             logSuccess "Velero node-agent daemonset updated"
         fi
     fi
+
+    velero_print_lvp_migration_next_steps
 }
 
 # Returns 0 if the node-agent daemonset wait for the Local Volume Provider
@@ -351,7 +353,7 @@ function velero_migrate_lvp_to_object_store() {
     printf "\n"
     printf "Continue?"
     if ! confirmN; then
-        bail "Local Volume Provider migration declined. Re-run the installer and accept the prompt to migrate, run with the 'yes' flag to accept automatically, or pin Velero to a version earlier than 1.17. Manual migration steps: https://community.replicated.com/t/upgrade-guide-velero-1-16-to-1-17-on-kurl-kots-with-lvp-snapshots/1647"
+        bail "Local Volume Provider migration declined. Re-run the installer and accept the prompt to migrate, run with the 'yes' flag to accept automatically, or pin Velero to a version earlier than 1.17."
     fi
 
     local backup_dir="$DIR/kustomize/velero/lvp-migration-backup"
@@ -363,6 +365,10 @@ function velero_migrate_lvp_to_object_store() {
         if [ "$bsl_provider" != "replicated.com/pvc" ]; then
             # hostpath and nfs destinations keep their data outside the cluster; the path
             # is recorded in the saved BackupStorageLocation
+            local old_path old_server
+            old_path=$(kubectl -n "$VELERO_NAMESPACE" get backupstoragelocation default -ojsonpath='{.spec.config.path}' 2>/dev/null) || true
+            old_server=$(kubectl -n "$VELERO_NAMESPACE" get backupstoragelocation default -ojsonpath='{.spec.config.server}' 2>/dev/null) || true
+            VELERO_LVP_OLD_DATA_LOCATION="${old_server:+$old_server:}${old_path}"
             logWarn "Existing snapshot data for the ${lvp_destination} destination is retained at its configured location; see $backup_dir/backupstoragelocation-default.yaml"
         fi
     fi
@@ -394,12 +400,47 @@ function velero_migrate_lvp_to_object_store() {
             kubectl patch pv "$velero_pv_name" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
             kubectl get pv "$velero_pv_name" -o yaml > "$backup_dir/pv-${velero_pv_name}.yaml"
             logSuccess "Old snapshot data retained in volume $velero_pv_name"
+            VELERO_LVP_OLD_DATA_LOCATION="persistent volume $velero_pv_name"
         fi
         kubectl -n "$VELERO_NAMESPACE" patch pvc velero-internal-snapshots -p '{"metadata":{"finalizers":null}}' 2>/dev/null || true
         kubectl -n "$VELERO_NAMESPACE" delete pvc velero-internal-snapshots --ignore-not-found --timeout=2m || true
     fi
 
+    VELERO_LVP_MIGRATED=1
+    VELERO_LVP_OLD_DESTINATION="$lvp_destination"
+    VELERO_LVP_BACKUP_DIR=$(realpath "$backup_dir" 2>/dev/null || echo "$backup_dir")
     logSuccess "Local Volume Provider migration complete; Velero will be re-configured to use the in-cluster object store"
+}
+
+# Prints what changed and what to do next after the Local Volume Provider migration, so
+# that a customer coming from the Internal Storage, Host Path or NFS destination knows
+# where the old snapshot data was kept and how to keep snapshots off the cluster.
+function velero_print_lvp_migration_next_steps() {
+    if [ "${VELERO_LVP_MIGRATED:-}" != "1" ]; then
+        return 0
+    fi
+    printf "\n"
+    logWarn "Velero snapshots now go to the in-cluster object store instead of the ${VELERO_LVP_OLD_DESTINATION} destination."
+    if [ -n "${VELERO_LVP_OLD_DATA_LOCATION:-}" ]; then
+        logWarn "Snapshot data from the ${VELERO_LVP_OLD_DESTINATION} destination was kept (${VELERO_LVP_OLD_DATA_LOCATION}). It can't be restored with Velero 1.17 or later."
+    fi
+    logWarn "The previous Velero configuration was saved to ${VELERO_LVP_BACKUP_DIR}."
+    if [ "${VELERO_LVP_OLD_DESTINATION}" != "Internal Storage" ] && velero_minio_addon_present; then
+        logWarn "To keep using the ${VELERO_LVP_OLD_DESTINATION} destination, select it again under Snapshots settings in the Admin Console. You can also configure an external S3-compatible object store under Snapshots settings."
+        return 0
+    fi
+    logWarn "To keep snapshots off the cluster, configure an external S3-compatible object store under Snapshots settings in the Admin Console."
+    if [ "${VELERO_LVP_OLD_DESTINATION}" != "Internal Storage" ]; then
+        logWarn "NFS and Host Path destinations need the MinIO add-on with Velero 1.17 or later."
+    fi
+}
+
+# Returns 0 if the MinIO add-on is running. kotsadm only serves NFS and Host Path snapshot
+# destinations on Velero 1.17+ through its file system MinIO, which it enables when it finds
+# the add-on in the minio namespace.
+function velero_minio_addon_present() {
+    kubernetes_resource_exists minio deployment minio || \
+        kubernetes_resource_exists minio statefulset ha-minio
 }
 
 function velero_install() {

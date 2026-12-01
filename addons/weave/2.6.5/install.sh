@@ -60,7 +60,7 @@ function weave_warn_if_sleeve() {
     local kernel_major=$(uname -r | cut -d'.' -f1)
     local kernel_minor=$(uname -r | cut -d'.' -f2)
     if [ "$kernel_major" -lt "4" ] || ([ "$kernel_major" -lt "5" ] && [ "$kernel_minor" -lt "3" ]); then
-        printf "${YELLOW}This host will not be able to establish optimized network connections with other peers in the Kubernetes cluster.\nRefer to the Replicated networking guide for help.\n\nhttp://help.replicated.com/docs/kubernetes/customer-installations/networking/${NC}\n"
+        printf "${YELLOW}This host will not be able to establish optimized network connections with other peers in the Kubernetes cluster.\nThe host kernel is older than 4.3, so Weave may fall back to its slower sleeve mode (encrypted fast datapath needs a newer kernel).\nUpgrade the host kernel to 4.3 or later to use Weave's fast datapath.${NC}\n"
     fi
 }
 
