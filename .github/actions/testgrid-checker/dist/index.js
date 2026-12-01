@@ -39465,7 +39465,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   fb: () => (/* binding */ checkPullRequest)
 });
 
-// UNUSED EXPORTS: allAddonRunsDone, enablePullRequestAutomerge, reportAddonCompletion
+// UNUSED EXPORTS: allAddonRunsDone, enablePullRequestAutomerge, latestAddonRuns, reportAddonCompletion
 
 // EXTERNAL MODULE: ./node_modules/@actions/core/lib/core.js + 16 modules
 var core = __nccwpck_require__(3340);
@@ -39661,6 +39661,30 @@ const buildCompletionCommentBody = (ref, { passed, failed, skipped }, failedLegs
 const httpClient = new lib/* HttpClient */.Qq();
 const TESTGRID_API = 'https://api.testgrid.kurl.sh/api/v1';
 
+// Run ids are `<leg>-<YYYY-MM-DDTHH:MM:SSZ>`. The PR's ref prefix
+// (pr-<N>-<sha7>) also matches earlier batches for the same sha, e.g. the one
+// cancel-stale-testgrid-runs.yaml cancelled before the PR was reopened or its
+// head force-pushed back. Keep only the newest run of each leg so a cancelled
+// earlier batch can't hide or fail the re-queued one.
+const RUN_TIMESTAMP_RE = /-(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)$/;
+const latestAddonRuns = runs => {
+  const latest = new Map();
+  const unstamped = [];
+  for (const run of runs) {
+    const match = typeof run.id === 'string' && run.id.match(RUN_TIMESTAMP_RE);
+    if (!match) {
+      unstamped.push(run);
+      continue;
+    }
+    const leg = run.id.slice(0, match.index);
+    const kept = latest.get(leg);
+    if (!kept || match[1] > kept.stamp) {
+      latest.set(leg, { run, stamp: match[1] });
+    }
+  }
+  return [...unstamped, ...[...latest.values()].map(({ run }) => run)];
+};
+
 const allAddonRunsDone = runs =>
   runs.every(run => !(run.pending_runs > 0) && !(run.running_runs > 0));
 
@@ -39732,18 +39756,20 @@ const checkPullRequest = (octokit, owner, repo, client = httpClient) => async pu
   const responseBody = JSON.parse(await response.readBody());
 
   if (responseBody.total !== 0) {
-    if (!allAddonRunsDone(responseBody.runs)) {
+    const runs = latestAddonRuns(responseBody.runs);
+    if (!allAddonRunsDone(runs)) {
       console.log(`PR "${prTitle}" #${prNumber}: has pending or running runs`);
       return;
     }
-    const passing = !responseBody.runs.some(run => run.failure_count > 0);
+    const passing = !runs.some(run => run.failure_count > 0);
     // A batch with no failures where an instance was cancelled or skipped was
     // cut short (e.g. by cancel-stale-testgrid-runs.yaml on a push or close,
     // then the head was force-pushed back or the PR reopened), so it can't
     // pass: report nothing and leave the done marker unwritten for the
-    // re-queued batch. A batch with every leg unsupported is still reported;
-    // a cut-short batch with a failure still reports the failure.
-    if (passing && await addonBatchCutShort(responseBody.runs, client)) {
+    // re-queued batch, whose newer runs replace these in latestAddonRuns. A
+    // batch with every leg unsupported is still reported; a cut-short batch
+    // with a failure still reports the failure.
+    if (passing && await addonBatchCutShort(runs, client)) {
       console.log(`PR "${prTitle}" #${prNumber}: batch was cancelled or skipped before it finished, or its runs couldn't be read, not reporting`);
       return;
     }
@@ -39777,7 +39803,7 @@ const checkPullRequest = (octokit, owner, repo, client = httpClient) => async pu
 
     const isSticky = lastEntry.comment.body.includes(stickyMarker(ADDON_STICKY_HEADER));
     if (isSticky) {
-      await reportAddonCompletion(octokit, owner, repo, pullRequest, lastEntry.comment.id, lastTestgridCommentPrefix, responseBody.runs);
+      await reportAddonCompletion(octokit, owner, repo, pullRequest, lastEntry.comment.id, lastTestgridCommentPrefix, runs);
     }
   } else {
     core/* warning */.$e(

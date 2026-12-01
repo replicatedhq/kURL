@@ -355,3 +355,36 @@ test('checkPullRequest reports nothing for a passing batch with a skipped instan
     assert.deepEqual(calls, [], `case ${i}`);
   }
 });
+
+test('checkPullRequest reports a re-queued batch even when an earlier batch for the same sha was cancelled', async () => {
+  const sticky = addonStickyComment(ADDON_RUN_LINE, 313);
+  const checks = [];
+  const octokit = makeCheckPullRequestOctokit({
+    prComments: [sticky],
+    checksCreate: async ({ conclusion }) => { checks.push(conclusion); },
+  });
+  const oldRun = 'pr-1-abc1234-rook-1.20.10-k8s-docker-2026-11-20T00:00:00Z';
+  const newRun = 'pr-1-abc1234-rook-1.20.10-k8s-docker-2026-11-21T00:00:00Z';
+  const detailed = [];
+  const client = {
+    ...makeFakeHttpClient({
+      total: 2,
+      runs: [
+        { id: newRun, pending_runs: 0, running_runs: 0, failure_count: 0, success_count: 2, total_runs: 2 },
+        { id: oldRun, pending_runs: 0, running_runs: 0, failure_count: 0, success_count: 0, total_runs: 2 },
+      ],
+    }),
+    post: async (url) => {
+      detailed.push(decodeURIComponent(url.split('/run/')[1]));
+      const cancelledAt = url.includes(encodeURIComponent(oldRun)) ? '2026-11-20T01:00:00Z' : null;
+      return { message: { statusCode: 200 }, readBody: async () => JSON.stringify({
+        instances: [{ id: 'i1', isSkipped: !!cancelledAt, cancelledAt }],
+      }) };
+    },
+  };
+
+  await checkPullRequest(octokit, 'owner', 'repo', client)(pullRequest);
+
+  assert.deepEqual(checks, ['success']);
+  assert.deepEqual(detailed, [newRun]);
+});
