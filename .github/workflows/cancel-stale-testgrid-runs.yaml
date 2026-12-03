@@ -35,5 +35,6 @@ jobs:
               '.runs[] | select((.id | startswith($pr)) and (.id | startswith($current) | not) and .pending_runs + .running_runs > 0) | .id' \
             | while read -r id; do
                 echo "Cancelling ${id}"
-                curl -fsS -X POST "https://api.testgrid.kurl.sh/api/v1/ref/${id}/cancel" > /dev/null
+                curl -fsS -X POST "https://api.testgrid.kurl.sh/api/v1/ref/${id}/cancel" > /dev/null \
+                || echo "::warning::failed to cancel ${id}"
               done
