@@ -1,0 +1,48 @@
+# A new push to a PR cancels the older test-addon-pr.yaml workflow runs, but
+# not the Testgrid runs they already queued, which keep using VMs. Cancel this
+# PR's add-on Testgrid runs for earlier commits.
+name: cancel-stale-testgrid-runs
+
+on:
+  pull_request:
+    types: [synchronize]
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  pull-requests: read
+
+jobs:
+  cancel:
+    if: github.repository_owner == 'replicatedhq'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Cancel Testgrid runs for earlier commits
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Not the event's head sha: re-running an older push's job reuses its payload.
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq .head.sha)"
+          stale="$(curl -fsS "https://api.testgrid.kurl.sh/api/v1/runs?searchRef=pr-${PR_NUMBER}-&pageSize=0" \
+            | jq -r --arg pr "pr-${PR_NUMBER}-" --arg current "pr-${PR_NUMBER}-${head:0:7}-" \
+              '.runs[] | select((.id | startswith($pr)) and (.id | startswith($current) | not) and .pending_runs + .running_runs > 0) | .id')"
+          # One failed cancel must not stop the rest, but any failure fails the job.
+          failed=0
+          for id in ${stale}; do
+            echo "Cancelling ${id}"
+            if ! curl -fsS -X POST "https://api.testgrid.kurl.sh/api/v1/ref/${id}/cancel" > /dev/null; then
+              echo "::error::failed to cancel ${id}"
+              failed=$((failed + 1))
+            fi
+          done
+          if [ "${failed}" -gt 0 ]; then
+            echo "::error::failed to cancel ${failed} Testgrid run(s)"
+            exit 1
+          fi
