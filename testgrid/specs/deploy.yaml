@@ -107,27 +107,42 @@
        echo  Rook Data directories not removed.
        exit 1
     fi
-    # sc-140018: a kURL upgrade imports the new sandbox/pause image into containerd while
-    # the old daemon (with the old sandbox_image) is still running, so the new image is
-    # never pinned unless containerd_ensure_pause_image_pinned (scripts/common/containerd.sh)
-    # heals it on this run. This spec upgrades containerd 1.6.x -> 1.7.x and Kubernetes
-    # 1.25.x -> 1.36.x, so the pause image actually changes and containerd stays on the 1.x
-    # line throughout -- assert against the real ctr binary that the pause image config.toml
-    # now points at is actually pinned, so kubelet GC / `crictl rmi --prune` cannot remove it
-    # on an airgapped host that can never re-pull it.
-    PAUSE_IMAGE="$(grep sandbox_image /etc/containerd/config.toml | sed 's/[=\"]//g' | awk '{ print $2 }')"
+    # sc-140018: a kURL upgrade imports the new sandbox/pause image into containerd before
+    # the daemon restarts with the config that names it, so the new image can end up
+    # unpinned. This spec upgrades containerd 1.7.x -> 2.4.x and Kubernetes 1.26.x -> 1.36.x,
+    # so the pause image changes -- assert against the real ctr binary that the pause image
+    # the running containerd is configured with is actually pinned, so kubelet GC /
+    # `crictl rmi --prune` cannot remove it on an airgapped host that can never re-pull it.
+    # Read it from the merged config: containerd 1.x has sandbox_image in config.toml, 2.x
+    # has `sandbox` under the cri.v1.images pinned_images table in a conf.d drop-in.
+    # The runner uses `bash -e -o pipefail`, so every probe below must succeed on no match.
+    # stderr stays out of CONFIG_DUMP (containerd logs config-migration warnings there),
+    # but is kept aside so a failed dump reports why.
+    CONFIG_DUMP_STDERR="$(mktemp)"
+    if ! CONFIG_DUMP="$(containerd config dump 2>"$CONFIG_DUMP_STDERR")"; then
+      echo "failed to dump the containerd config: $(cat "$CONFIG_DUMP_STDERR")"
+      exit 1
+    fi
+    rm -f "$CONFIG_DUMP_STDERR"
+    PAUSE_IMAGE="$(echo "$CONFIG_DUMP" | awk -F"[\"']" '/^[[:space:]]*sandbox_image[[:space:]]*=/ { print $2; exit }')"
     if [ -z "$PAUSE_IMAGE" ]; then
-      echo "could not determine the sandbox pause image from /etc/containerd/config.toml"
+      PAUSE_IMAGE="$(echo "$CONFIG_DUMP" | awk -F"[\"']" '
+        /^[[:space:]]*\[.*pinned_images\][[:space:]]*$/ { in_pinned = 1; next }
+        /^[[:space:]]*\[/ { in_pinned = 0 }
+        in_pinned && /^[[:space:]]*sandbox[[:space:]]*=/ { print $2; exit }')"
+    fi
+    if [ -z "$PAUSE_IMAGE" ]; then
+      echo "could not determine the sandbox pause image from 'containerd config dump'"
       exit 1
     fi
     if ! LIST_OUTPUT="$(ctr -n=k8s.io images list 2>&1)"; then
       echo "failed to list containerd images: $LIST_OUTPUT"
       exit 1
     fi
-    # Exact ref only: this spec's sandbox_image is always the Kubernetes package's pause ref,
-    # which kURL imports under that exact name, and containerd's CRI resolves the sandbox image
-    # by that exact ref too. The product's repo+tag/digest fallbacks only matter for a
-    # user-overridden sandbox_image, which this spec never sets.
+    # Exact ref only: this spec's sandbox image is always the pause ref kURL writes into the
+    # containerd config, which kURL imports under that exact name, and containerd's CRI
+    # resolves the sandbox image by that exact ref too. The product's repo+tag/digest
+    # fallbacks only matter for a user-overridden sandbox image, which this spec never sets.
     IMAGE_LINE="$(echo "$LIST_OUTPUT" | awk -v img="$PAUSE_IMAGE" '$1 == img')"
     if [ -z "$IMAGE_LINE" ]; then
       echo "pause image $PAUSE_IMAGE not found in containerd's image store after upgrade"
