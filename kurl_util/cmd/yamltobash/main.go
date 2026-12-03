@@ -135,10 +135,13 @@ func checkIfSkippedVariable(yamlString string) bool {
 		"SelinuxConfig.Selinux",
 		"SelinuxConfig.SemanageCmds",
 		"SelinuxConfig.Type",
-		"K3S.Version",       // removed support for k3s
-		"RKE2.Version",      // removed support for rke2
-		"Calico.S3Override", // removed the calico add-on
-		"Calico.Version",    // removed the calico add-on
+		"K3S.Version",             // removed support for k3s
+		"RKE2.Version",            // removed support for rke2
+		"AWS.ExcludeStorageClass", // removed the aws add-on
+		"AWS.S3Override",          // removed the aws add-on
+		"AWS.Version",             // removed the aws add-on
+		"Calico.S3Override",       // removed the calico add-on
+		"Calico.Version",          // removed the calico add-on
 	}
 
 	for _, variable := range skippedVariables {
@@ -152,6 +155,9 @@ func checkIfSkippedVariable(yamlString string) bool {
 func convertToBash(kurlValues map[string]interface{}, fieldsSet map[string]bool) (map[string]string, error) {
 	if kurlValues == nil {
 		return nil, errors.New("kurlValues map was nil")
+	}
+	if v, _ := kurlValues["AWS.Version"].(string); v != "" {
+		return nil, errors.New("the aws add-on has been removed from kURL, remove spec.aws from the Installer")
 	}
 	if v, _ := kurlValues["Calico.Version"].(string); v != "" {
 		return nil, errors.New("the calico add-on has been removed from kURL, remove spec.calico from the Installer")
@@ -326,9 +332,6 @@ func convertToBash(kurlValues map[string]interface{}, fieldsSet map[string]bool)
 		"Flannel.Version":                                 "FLANNEL_VERSION",
 		"Goldpinger.Version":                              "GOLDPINGER_VERSION",
 		"Goldpinger.S3Override":                           "GOLDPINGER_S3_OVERRIDE",
-		"AWS.Version":                                     "AWS_VERSION",
-		"AWS.S3Override":                                  "AWS_S3_OVERRIDE",
-		"AWS.ExcludeStorageClass":                         "AWS_EXCLUDE_STORAGE_CLASS",
 	}
 
 	finalDictionary := make(map[string]string)

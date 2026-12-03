@@ -218,6 +218,31 @@ func Test_convertToBash(t *testing.T) {
 			wantError: true,
 		},
 		{
+			name: "errors if the removed aws add-on is set",
+			inputMap: map[string]interface{}{
+				"AWS.Version": "0.1.0",
+			},
+			wantedMap: nil,
+			wantError: true,
+		},
+		{
+			// without a version the aws add-on never ran, so these stay no-ops
+			name: "skips aws s3Override without a version",
+			inputMap: map[string]interface{}{
+				"AWS.S3Override": "https://example.com/aws.tar.gz",
+			},
+			wantedMap: map[string]string{},
+			wantError: false,
+		},
+		{
+			name: "skips aws excludeStorageClass without a version",
+			inputMap: map[string]interface{}{
+				"AWS.ExcludeStorageClass": true,
+			},
+			wantedMap: map[string]string{},
+			wantError: false,
+		},
+		{
 			name: "K3S.Version",
 			inputMap: map[string]interface{}{
 				"K3S.Version": "v1.19.7+rke2r1",

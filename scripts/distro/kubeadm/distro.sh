@@ -38,8 +38,6 @@ function kubeadm_addon_for_each() {
     if [ "$cmd" != "addon_install" ]; then # this is run in install_cri
         $cmd containerd "$CONTAINERD_VERSION" "$CONTAINERD_S3_OVERRIDE"
     fi
-    $cmd aws "$AWS_VERSION"
-    $cmd nodeless "$NODELESS_VERSION"
     $cmd weave "$WEAVE_VERSION" "$WEAVE_S3_OVERRIDE"
     $cmd flannel "$FLANNEL_VERSION" "$FLANNEL_S3_OVERRIDE"
     $cmd antrea "$ANTREA_VERSION" "$ANTREA_S3_OVERRIDE"
@@ -47,7 +45,6 @@ function kubeadm_addon_for_each() {
     $cmd ekco "$EKCO_VERSION" "$EKCO_S3_OVERRIDE"
     $cmd openebs "$OPENEBS_VERSION" "$OPENEBS_S3_OVERRIDE"
     $cmd longhorn "$LONGHORN_VERSION" "$LONGHORN_S3_OVERRIDE"
-    $cmd aws "$AWS_VERSION" "$AWS_S3_OVERRIDE"
     $cmd minio "$MINIO_VERSION" "$MINIO_S3_OVERRIDE"
     $cmd contour "$CONTOUR_VERSION" "$CONTOUR_S3_OVERRIDE"
     $cmd registry "$REGISTRY_VERSION" "$REGISTRY_S3_OVERRIDE"
