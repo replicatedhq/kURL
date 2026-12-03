@@ -85,7 +85,7 @@ Useful enumeration patterns:
 
 - `GET /api/v1/runs?pageSize=100&currentPage=N` — every run includes `pending_runs` (count of `dequeuedAt == null` instances), so pending work can be counted without fetching every run's instances.
 - Stuck/running instances: fetch `POST /api/v1/run/{refId}` and filter `finishedAt == null && !isSkipped && !isUnsupported`.
-- Run names are `pr-<PR#>-<mergeCommitSha>-<addon>-<version>-<spec>-<timestamp>` (for PR-triggered runs). Because GitHub sets `GITHUB_SHA` to the PR *merge commit* for `pull_request` events, **each push to a PR produces a new batch prefix** — this is the key to "cancel everything older than the newest batch".
+- Add-on run names are `pr-<PR#>-<headSha7>-<addon>-<version>-<spec>-<timestamp>` (built from the PR head sha in `bin/addon-has-changes-matrix.sh`), so **each push to a PR produces a new batch prefix** — this is the key to "cancel everything older than the newest batch".
 
 ## Cancelling queued or stuck work via the API
 
@@ -139,5 +139,5 @@ Understanding this helps when deciding what to cancel:
 
 - `.github/workflows/test-addon-pr.yaml` builds its matrix via `bin/addon-has-changes-matrix.sh`: **one matrix leg per changed add-on version directory**. For template-generated add-ons (containerd, flannel), a cross-cutting change rewrites every version directory, so one push = one Testgrid run per version (containerd: 42 legs × ~61 instances ≈ 2,500 VMs per push).
 - The workflow's `paths: addons/**` filter on `pull_request` events is evaluated against the **whole PR diff**, not the pushed commits — every push re-fires the full matrix regardless of what the push changed.
-- The workflow's `concurrency: cancel-in-progress: true` cancels outstanding *GitHub jobs* on a new push but **cannot dequeue already-queued Testgrid runs** — they must be cancelled via the API (`POST /api/v1/ref/{refId}/cancel`, see above).
+- The workflow's `concurrency: cancel-in-progress: true` cancels outstanding *GitHub jobs* on a new push but **cannot dequeue already-queued Testgrid runs** — they must be cancelled via the API (`POST /api/v1/ref/{refId}/cancel`, see above). `.github/workflows/cancel-stale-testgrid-runs.yaml` now does this on each push, cancelling the PR's add-on runs for earlier commits.
 - The matrix is throttled (`max-parallel: 5`), so legs emit runs in waves; a cancelled workflow run may leave later waves unqueued.

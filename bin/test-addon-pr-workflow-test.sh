@@ -1,6 +1,6 @@
 #!/bin/bash
 
-WORKFLOW_FILES="./.github/workflows/test-addon-pr.yaml ./.github/workflows/test-addon.yaml"
+WORKFLOW_FILES="./.github/workflows/test-addon-pr.yaml ./.github/workflows/test-addon.yaml ./.github/workflows/cancel-stale-testgrid-runs.yaml"
 
 testRunBlocksDoNotInterpolateStepsOrEventOutputsDirectly() {
     local file
@@ -48,6 +48,19 @@ testExistingStickyCommentFetchIsScopedToBotAuthor() {
 
     assertEquals "jq filter for the existing sticky comment must select the bot's own comments only, got: ${jq_line}" \
         1 "${found}"
+}
+
+testCancelWorkflowMatchesAddonRunPrefix() {
+    local prefix
+    # Subshell: the script sets -eo pipefail when sourced.
+    # shellcheck source=addon-has-changes-matrix.sh
+    prefix="$(. ./bin/addon-has-changes-matrix.sh; PR_HEAD_SHA="abcdef1234567890" GITHUB_REF="refs/pull/6176/merge" addon_run_prefix)"
+    assertEquals "cancel-stale-testgrid-runs.yaml assumes this prefix format" "pr-6176-abcdef1" "${prefix}"
+
+    local found=0
+    # shellcheck disable=SC2016
+    grep -qF '"pr-${PR_NUMBER}-${head:0:7}-"' ./.github/workflows/cancel-stale-testgrid-runs.yaml && found=1
+    assertEquals "cancel-stale-testgrid-runs.yaml must build the current-commit prefix like addon_run_prefix" 1 "${found}"
 }
 
 # shellcheck source=/dev/null
