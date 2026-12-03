@@ -63,5 +63,34 @@ testCancelWorkflowMatchesAddonRunPrefix() {
     assertEquals "cancel-stale-testgrid-runs.yaml must build the current-commit prefix like addon_run_prefix" 1 "${found}"
 }
 
+testCancelWorkflowCancelsRemainingRunsAndFailsWhenOneCancelFails() {
+    local tmp
+    tmp="$(mktemp -d)"
+    # The step's run: block, dedented.
+    awk '/^        run: \|/{inrun=1; next} inrun{sub(/^          /, ""); print}' \
+        ./.github/workflows/cancel-stale-testgrid-runs.yaml > "${tmp}/step.sh"
+
+    # Stubs: jq passes the listing through; the first run's cancel fails.
+    mkdir "${tmp}/bin"
+    printf '#!/bin/sh\necho abcdef1234567890\n' > "${tmp}/bin/gh"
+    printf '#!/bin/sh\ncat\n' > "${tmp}/bin/jq"
+    cat > "${tmp}/bin/curl" <<EOF
+#!/bin/sh
+case "\$*" in
+  *"/runs?"*) printf 'pr-1-0000000-a\npr-1-1111111-b\n' ;;
+  *pr-1-0000000-a/cancel*) echo "\$*" >> "${tmp}/cancelled"; exit 22 ;;
+  *) echo "\$*" >> "${tmp}/cancelled" ;;
+esac
+EOF
+    chmod +x "${tmp}/bin/"*
+
+    local status=0
+    PATH="${tmp}/bin:${PATH}" PR_NUMBER=1 GITHUB_REPOSITORY=o/r bash "${tmp}/step.sh" > /dev/null || status=$?
+
+    assertEquals "the step must fail when a cancel fails" 1 "${status}"
+    assertEquals "the step must still cancel the runs after a failed cancel" 2 "$(wc -l < "${tmp}/cancelled" | tr -d ' ')"
+    rm -rf "${tmp}"
+}
+
 # shellcheck source=/dev/null
 . shunit2
