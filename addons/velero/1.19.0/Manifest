@@ -1,0 +1,11 @@
+image velero velero/velero:v1.19.0
+image velero-aws velero/velero-plugin-for-aws:v1.15.0
+image velero-gcp velero/velero-plugin-for-gcp:v1.15.0
+image velero-azure velero/velero-plugin-for-microsoft-azure:v1.15.0
+image s3cmd kurlsh/s3cmd:20260825-a9ea1c6
+
+asset velero.tar.gz https://github.com/velero-io/velero/releases/download/v1.19.0/velero-v1.19.0-linux-amd64.tar.gz
+
+yum nfs-utils
+apt nfs-common
+# SecureBuild s3cmd image build: sha256:adbe3dfc5da8713de6eba48b10472c38b07bf1c3500dd023d17aa63ea5e0d7f5
