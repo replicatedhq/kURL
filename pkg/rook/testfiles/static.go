@@ -93,3 +93,6 @@ var ScalePodOwnerSts []byte
 
 //go:embed "listPVCsByStorageClass.json"
 var ListPVCsByStorageClass []byte
+
+//go:embed authInsecureKeyWarnCephStatus.json
+var AuthInsecureKeyWarnCephStatus []byte

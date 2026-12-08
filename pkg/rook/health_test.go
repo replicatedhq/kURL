@@ -88,6 +88,12 @@ func Test_isStatusHealthy(t *testing.T) {
 			message: "",
 		},
 		{
+			name:    "AUTH_INSECURE key type warnings are not unhealthy",
+			status:  testfiles.AuthInsecureKeyWarnCephStatus,
+			health:  true,
+			message: "",
+		},
+		{
 			name:    "HYPOTHETICAL_CHECK is unhealthy",
 			status:  testfiles.HypotheticalCheckHealthWarnCephStatus,
 			health:  false,
