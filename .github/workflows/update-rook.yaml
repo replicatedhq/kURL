@@ -53,7 +53,7 @@ jobs:
         body: |
           Automated changes by the [cron-rook-update](https://github.com/replicatedhq/kURL/blob/main/.github/workflows/update-rook.yaml) GitHub action
           
-          ```release-notes-features
+          ```release-notes-improvements
           Adds [Rook add-on](https://kurl.sh/docs/add-ons/rook) version ${{ steps.update.outputs.rook_version }}.
           ```
 

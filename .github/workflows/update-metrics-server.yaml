@@ -37,7 +37,7 @@ jobs:
         body: |
           Automated changes by the [cron-metrics-server-update](https://github.com/replicatedhq/kURL/blob/main/.github/workflows/update-metrics-server.yaml) GitHub action
           
-          ```release-notes-features
+          ```release-notes-improvements
           Adds [Metrics Server add-on](https://kurl.sh/docs/add-ons/metrics-server) version ${{ steps.update.outputs.metrics_server_version }}.
           ```
 

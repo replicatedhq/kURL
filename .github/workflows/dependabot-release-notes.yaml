@@ -29,6 +29,11 @@ jobs:
       continue-on-error: true
       uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
 
+    - name: Warn that no release note was added
+      if: steps.metadata.outcome == 'failure'
+      run: |
+        echo "::warning title=No release note added::Could not read the Dependabot metadata, so no release-notes block was added. Add one to the PR body by hand if this bump needs a note."
+
     - name: Add release-notes block
       if: steps.metadata.outputs.package-ecosystem == 'go_modules'
       env:

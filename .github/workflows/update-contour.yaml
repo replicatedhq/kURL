@@ -36,7 +36,7 @@ jobs:
         body: |
           Automated changes by the [cron-contour-update](https://github.com/replicatedhq/kURL/blob/main/.github/workflows/update-contour.yaml) GitHub action
           
-          ```release-notes-features
+          ```release-notes-improvements
           Adds [Contour add-on](https://kurl.sh/docs/add-ons/contour) version ${{ steps.update.outputs.contour_version }}.
           ```
 

@@ -36,7 +36,7 @@ jobs:
         body: |
           Automated changes by the [cron-cert-manager-update](https://github.com/replicatedhq/kURL/blob/main/.github/workflows/update-cert-manager.yaml) GitHub action
 
-          ```release-notes-features
+          ```release-notes-improvements
           Adds [Cert Manager add-on](https://kurl.sh/docs/add-ons/cert-manager) version ${{ steps.update.outputs.cert_manager_version }}.
           ```
 
