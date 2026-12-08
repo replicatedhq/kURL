@@ -1,0 +1,64 @@
+name: Dependabot release notes
+
+# Dependabot cannot fill in the PR template, so its PRs have no release-notes
+# block and never reach the kURL release notes. Go module bumps change the
+# shipped kURL binaries, so add an improvements block to those PRs. The
+# replicated-docs release-notes workflow reads it when kURL is released.
+# Reviewers can edit the note or replace it with NONE before merging.
+
+on:
+  pull_request:
+    types:
+    - opened
+    - reopened
+    - synchronize
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  add-release-notes:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Fetch Dependabot metadata
+      id: metadata
+      # Fails when someone else pushed to the branch. Skip the note then
+      # instead of failing a check that does not gate the PR.
+      continue-on-error: true
+      uses: dependabot/fetch-metadata@v3
+
+    - name: Add release-notes block
+      if: steps.metadata.outputs.package-ecosystem == 'go_modules'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        UPDATED_DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+      run: |
+        set -euo pipefail
+
+        # Read the current body, not the event payload, so a block a reviewer
+        # added or edited since the event was sent is kept. Dependabot rewrites
+        # the body when it bumps the PR to a newer version, which drops the
+        # block, and the block is added again with the new versions.
+        body="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.body // ""')"
+        if grep -q '^```release-note' <<< "$body"; then
+          echo "PR already has a release-notes block; leaving it alone."
+          exit 0
+        fi
+
+        notes="$(jq -r '.[] |
+          "Updates Go module \(.dependencyName)"
+          + (if (.prevVersion // "") != "" then " from \(.prevVersion)" else "" end)
+          + " to \(.newVersion)."' <<< "$UPDATED_DEPENDENCIES")"
+        if [ -z "$notes" ]; then
+          echo "No updated dependencies found; nothing to add."
+          exit 0
+        fi
+
+        printf '%s\n\n```release-notes-improvements\n%s\n```\n' "$body" "$notes" \
+          | jq -Rs '{body: .}' \
+          | gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --input - > /dev/null
+        echo "Added release notes:"
+        echo "$notes"

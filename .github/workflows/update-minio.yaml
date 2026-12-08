@@ -34,7 +34,7 @@ jobs:
         body: |
           Automated changes by the [cron-minio-update](https://github.com/replicatedhq/kURL/blob/main/.github/workflows/update-minio.yaml) GitHub action
           
-          ```release-note
+          ```release-notes-features
           Adds [MinIO add-on](https://kurl.sh/docs/add-ons/minio) version ${{ steps.update.outputs.minio_version }}.
           ```
 

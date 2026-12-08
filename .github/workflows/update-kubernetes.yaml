@@ -38,7 +38,7 @@ jobs:
         body: |
           Automated changes by the [cron-kubernetes-update](https://github.com/replicatedhq/kURL/blob/main/.github/workflows/update-kubernetes.yaml) GitHub action
           
-          ```release-note
+          ```release-notes-features
           Adds [Kubernetes](https://kurl.sh/docs/add-ons/kubernetes) version(s) ${{ steps.update.outputs.kubernetes_version }}.
           ```
 

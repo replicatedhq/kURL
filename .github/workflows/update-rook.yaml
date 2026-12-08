@@ -53,8 +53,8 @@ jobs:
         body: |
           Automated changes by the [cron-rook-update](https://github.com/replicatedhq/kURL/blob/main/.github/workflows/update-rook.yaml) GitHub action
           
-          ```release-note
-          Adds [Rook add-on](https://kurl.sh/docs/add-ons/rook) verison ${{ steps.update.outputs.rook_version }}.
+          ```release-notes-features
+          Adds [Rook add-on](https://kurl.sh/docs/add-ons/rook) version ${{ steps.update.outputs.rook_version }}.
           ```
 
           - [ ] kURL-api compatibility rule: (link the kURL-api PR, or write NONE). Needed when this version cannot be installed with some Kubernetes or add-on versions, for example when an install script `bail`s on the combination. See `Installer.addonKubernetesRules` in kURL-api `src/installers/index.ts`.

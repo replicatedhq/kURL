@@ -37,7 +37,7 @@ jobs:
         body: |
           Automated changes by the [cron-flannel-update](https://github.com/replicatedhq/kURL/blob/main/.github/workflows/update-flannel.yaml) GitHub action
           
-          ```release-note
+          ```release-notes-features
           Adds [Flannel add-on](https://kurl.sh/docs/add-ons/flannel) version ${{ steps.update.outputs.flannel_version }}.
           ```
 
