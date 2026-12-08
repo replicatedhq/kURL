@@ -96,6 +96,7 @@ function rook() {
         # check if there is already a CephCluster - if there is, this code should manage it
         if ! kubectl get cephcluster -n rook-ceph rook-ceph >/dev/null 2>&1; then
             log "Rook minimumNodeCount parameter set to ${ROOK_MINIMUM_NODE_COUNT}. Ceph Cluster will be managed by EKCO."
+            rook_csi_cleanup_legacy_rbac
             return 0 # do not create a ceph cluster if it should instead be managed by ekco
         fi
     fi
@@ -239,6 +240,15 @@ function rook_daemon_keys_rotated() {
     [ "$count" -eq 4 ]
 }
 
+# rook_daemon_key_rotation_pending succeeds when the CephCluster asks for daemon key generation 2 or
+# later and Rook has not finished rotating the keys yet.
+function rook_daemon_key_rotation_pending() {
+    local desired=
+    desired="$(kubectl -n rook-ceph get cephcluster rook-ceph -o jsonpath='{.spec.security.cephx.daemon.keyGeneration}')" || return 1
+    [ "${desired:-0}" -ge 2 ] || return 1
+    ! rook_daemon_keys_rotated
+}
+
 # rook_wait_for_daemon_key_rotation waits for Rook to finish rotating the daemon CephX keys, then
 # restarts the toolbox. The toolbox only picks up the rotated admin keyring after a delay, and
 # 'kurl rook wait-for-health' runs ceph commands in it.
@@ -376,6 +386,10 @@ function rook_cluster_deploy_upgrade() {
 
     if rook_ceph_version_deployed "${ceph_version}" ; then
         echo "Cluster rook-ceph up to date"
+        # a previous run may have timed out while Rook was still rotating the daemon CephX keys
+        if rook_daemon_key_rotation_pending ; then
+            rook_wait_for_daemon_key_rotation
+        fi
         rook_patch_insecure_clients
 
         if [ -n "$ROOK_NODES" ]; then
@@ -431,9 +445,7 @@ function rook_cluster_deploy_upgrade() {
     # https://rook.io/docs/rook/latest/Storage-Configuration/Advanced/cephx-key-rotation/#quick-resolution-guide
     local daemon_key_generation=
     daemon_key_generation="$(kubectl -n rook-ceph get cephcluster rook-ceph -o jsonpath='{.spec.security.cephx.daemon.keyGeneration}')"
-    local rotate_daemon_keys=0
     if [ "${daemon_key_generation:-0}" -lt 2 ]; then
-        rotate_daemon_keys=1
         kubectl -n rook-ceph patch cephcluster/rook-ceph --type=merge -p '{"spec":{"cephVersion":{"image":"'"${ceph_image}"'"},"security":{"cephx":{"daemon":{"keyRotationPolicy":"KeyGeneration","keyGeneration":2}}}}}'
     else
         kubectl -n rook-ceph patch cephcluster/rook-ceph --type='json' -p='[{"op": "replace", "path": "/spec/cephVersion/image", "value":"'"${ceph_image}"'"}]'
@@ -459,7 +471,7 @@ function rook_cluster_deploy_upgrade() {
         bail "New Ceph version failed to deploy"
     fi
 
-    if [ "$rotate_daemon_keys" = "1" ]; then
+    if rook_daemon_key_rotation_pending ; then
         rook_wait_for_daemon_key_rotation
     fi
 
