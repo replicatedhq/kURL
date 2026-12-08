@@ -111,6 +111,45 @@ function rook_csi_images() {
     echo "$images" | sed -E 's/"([^\/]+\/)?([^\/]+)\/([^:]+):([^" ]+)"/image \2-\3 \1\2\/\3:\4/'
 }
 
+# rook_csi_drivers renders the ceph-csi-drivers chart into csi/. Rook 1.20+ no
+# longer creates the CSI OperatorConfig, Driver CRs or driver ServiceAccounts and
+# RBAC, and expects them from this chart. The chart version follows the
+# ceph-csi-operator release bundled with the rook-ceph chart.
+function rook_csi_drivers() {
+    local dir="$1"
+    local github_content_url="$2"
+
+    [ "$(printf '%s\n' "1.20.0" "$VERSION" | sort -V | head -n 1)" = "1.20.0" ] || return 0
+
+    local csi_operator_version=
+    csi_operator_version="$(grep -m1 -oE 'quay\.io/cephcsi/ceph-csi-operator:[^" ]+' "${dir}/operator/deployment.yaml" | cut -d: -f2 || true)"
+    if [ -z "$csi_operator_version" ]; then
+        echo "failed to find the ceph-csi-operator image in ${dir}/operator/deployment.yaml" >&2
+        return 1
+    fi
+
+    helm repo add ceph-csi-operator https://ceph.github.io/ceph-csi-operator
+    helm repo update ceph-csi-operator
+
+    local rook_values=
+    rook_values="$(mktemp)"
+    if ! curl -fsSL -o "$rook_values" "${github_content_url}/deploy/charts/ceph-csi-drivers/values.yaml"; then
+        echo "failed to download rook v${VERSION} ceph-csi-drivers values.yaml" >&2
+        rm -f "$rook_values"
+        return 1
+    fi
+
+    mkdir -p "${dir}/csi"
+    if ! helm template ceph-csi-drivers ceph-csi-operator/ceph-csi-drivers --version "${csi_operator_version#v}" \
+            -n rook-ceph --values "$rook_values" --values ./csi-drivers-values.yaml > "${dir}/csi/drivers.yaml"; then
+        echo "failed to render ceph-csi-drivers ${csi_operator_version#v}" >&2
+        rm -f "$rook_values"
+        return 1
+    fi
+    rm -f "$rook_values"
+    printf 'resources:\n- drivers.yaml\n' > "${dir}/csi/kustomization.yaml"
+}
+
 function generate() {
     local dir="../${VERSION}"
 
@@ -150,6 +189,8 @@ function generate() {
     # download additional operator resources
     curl -fsSL -o "${dir}/operator/toolbox.yaml" "${github_content_url}/deploy/examples/toolbox.yaml"
     insert_resources "${dir}/operator/kustomization.yaml" "toolbox.yaml"
+
+    rook_csi_drivers "${dir}" "${github_content_url}"
 
     # download cluster resources
     curl -fsSL -o "${dir}/cluster/cephfs/cephfs-storageclass.yaml" "${github_content_url}/deploy/examples/csi/cephfs/storageclass.yaml"

@@ -90,6 +90,7 @@ function rook() {
     rook_operator_deploy
     rook_set_ceph_pool_replicas
     rook_ready_spinner # creating the cluster before the operator is ready fails
+    rook_csi_drivers_deploy
 
     if [ -n "$ROOK_MINIMUM_NODE_COUNT" ] && [ "$ROOK_MINIMUM_NODE_COUNT" -gt "1" ]; then
         # check if there is already a CephCluster - if there is, this code should manage it
@@ -134,6 +135,8 @@ function rook() {
     # wait for all pods in the rook-ceph namespace to rollout
     log "Awaiting Rook rollout in rook-ceph namespace"
     rook_maybe_wait_for_rollout
+
+    rook_csi_cleanup_legacy_rbac
 }
 
 function rook_join() {
@@ -194,6 +197,105 @@ function rook_operator_deploy() {
     done
 
     kubectl -n rook-ceph apply -k "$dst/"
+}
+
+# rook_csi_drivers_deploy applies the CSI OperatorConfig, Driver CRs and driver RBAC. Rook 1.20+
+# no longer creates them, so the add-on ships them in csi/. Older add-on versions have no csi/.
+function rook_csi_drivers_deploy() {
+    local src="${DIR}/addons/rook/${ROOK_VERSION}/csi"
+    local dst="${DIR}/kustomize/rook/csi"
+
+    if [ ! -d "$src" ]; then
+        return 0
+    fi
+
+    mkdir -p "${DIR}/kustomize/rook"
+    rm -rf "$dst"
+    cp -r "$src" "$dst"
+
+    # rook_operator_deploy creates these CRDs just before, so wait until the API server serves them
+    if ! kubectl wait --for condition=established --timeout=120s crd/drivers.csi.ceph.io crd/operatorconfigs.csi.ceph.io ; then
+        bail "Timed out waiting for the ceph-csi-operator CRDs to be established"
+    fi
+
+    # On upgrade, the outgoing Rook operator can write its own CSI image set back over the one just
+    # applied, so apply it again now that the new operator has rolled out
+    kubectl -n rook-ceph apply -f "${DIR}/kustomize/rook/operator/configmap.yaml"
+
+    kubectl -n rook-ceph apply -k "$dst/"
+}
+
+# rook_daemon_keys_rotated succeeds once Rook reports the admin, mon, mgr and OSD CephX keys at
+# generation 2 or later.
+function rook_daemon_keys_rotated() {
+    local generations=
+    generations="$(kubectl -n rook-ceph get cephcluster rook-ceph -o jsonpath='{.status.cephx.admin.keyGeneration} {.status.cephx.mon.keyGeneration} {.status.cephx.mgr.keyGeneration} {.status.cephx.osd.keyGeneration}')" || return 1
+    local generation=
+    local count=0
+    for generation in $generations; do
+        [ "$generation" -ge 2 ] || return 1
+        count=$((count+1))
+    done
+    [ "$count" -eq 4 ]
+}
+
+# rook_wait_for_daemon_key_rotation waits for Rook to finish rotating the daemon CephX keys, then
+# restarts the toolbox. The toolbox only picks up the rotated admin keyring after a delay, and
+# 'kurl rook wait-for-health' runs ceph commands in it.
+function rook_wait_for_daemon_key_rotation() {
+    log "Awaiting Ceph daemon CephX key rotation"
+    if ! spinner_until 1200 rook_daemon_keys_rotated ; then
+        kubectl -n rook-ceph get cephcluster rook-ceph -o jsonpath='{.status.cephx}' || true
+        bail "Timed out waiting for Rook to rotate the Ceph daemon CephX keys"
+    fi
+
+    kubectl -n rook-ceph rollout restart deployment/rook-ceph-tools
+    if ! kubectl -n rook-ceph rollout status deployment/rook-ceph-tools --timeout=300s ; then
+        bail "Timed out waiting for the rook-ceph-tools deployment to restart"
+    fi
+}
+
+# rook_csi_cleanup_legacy_rbac deletes the CSI ServiceAccounts and RBAC that Rook 1.19 created and
+# Rook 1.20+ no longer uses. It runs only once no pod in rook-ceph runs as one of the old
+# ServiceAccounts, so the CSI pods must have rolled onto the new ones first.
+function rook_csi_cleanup_legacy_rbac() {
+    if [ ! -d "${DIR}/addons/rook/${ROOK_VERSION}/csi" ]; then
+        return 0
+    fi
+
+    local legacy_sas=(
+        ceph-csi-cephfs-ctrlplugin-sa ceph-csi-cephfs-nodeplugin-sa ceph-csi-controller-manager
+        ceph-csi-nfs-ctrlplugin-sa ceph-csi-nfs-nodeplugin-sa ceph-csi-nvmeof-ctrlplugin-sa
+        ceph-csi-nvmeof-nodeplugin-sa ceph-csi-rbd-ctrlplugin-sa ceph-csi-rbd-nodeplugin-sa
+        rook-csi-cephfs-plugin-sa rook-csi-cephfs-provisioner-sa rook-csi-rbd-plugin-sa
+        rook-csi-rbd-provisioner-sa
+    )
+
+    local pod_sas=
+    if ! pod_sas="$(kubectl -n rook-ceph get pods -o jsonpath='{range .items[*]}{.spec.serviceAccountName}{"\n"}{end}')" ; then
+        logWarn "Unable to list rook-ceph pods, not removing the Rook 1.19 CSI ServiceAccounts and RBAC"
+        return 0
+    fi
+    local sa=
+    for sa in "${legacy_sas[@]}"; do
+        if echo "$pod_sas" | grep -qxF "$sa" ; then
+            logWarn "Pods in rook-ceph still run as ServiceAccount $sa, not removing the Rook 1.19 CSI ServiceAccounts and RBAC"
+            return 0
+        fi
+    done
+
+    local driver=
+    for driver in cephfs nfs nvmeof rbd; do
+        kubectl delete --ignore-not-found clusterrolebinding "ceph-csi-${driver}-ctrlplugin-crb" "ceph-csi-${driver}-nodeplugin-crb"
+        kubectl delete --ignore-not-found clusterrole "ceph-csi-${driver}-ctrlplugin-cr" "ceph-csi-${driver}-nodeplugin-cr"
+        kubectl -n rook-ceph delete --ignore-not-found rolebinding "ceph-csi-${driver}-ctrlplugin-rb" "ceph-csi-${driver}-nodeplugin-rb"
+        kubectl -n rook-ceph delete --ignore-not-found role "ceph-csi-${driver}-ctrlplugin-r" "ceph-csi-${driver}-nodeplugin-r"
+    done
+    kubectl delete --ignore-not-found clusterrolebinding cephfs-csi-nodeplugin-role cephfs-csi-provisioner-role rbd-csi-nodeplugin rbd-csi-provisioner-role
+    kubectl delete --ignore-not-found clusterrole cephfs-csi-nodeplugin cephfs-external-provisioner-runner rbd-csi-nodeplugin rbd-external-provisioner-runner
+    kubectl -n rook-ceph delete --ignore-not-found rolebinding cephfs-csi-provisioner-role-cfg rbd-csi-provisioner-role-cfg
+    kubectl -n rook-ceph delete --ignore-not-found role cephfs-external-provisioner-cfg rbd-external-provisioner-cfg
+    kubectl -n rook-ceph delete --ignore-not-found serviceaccount "${legacy_sas[@]}"
 }
 
 function rook_cluster_deploy() {
@@ -322,7 +424,20 @@ function rook_cluster_deploy_upgrade() {
 
     # https://rook.io/docs/rook/v1.6/ceph-upgrade.html#1-update-the-main-ceph-daemons
 
-    kubectl -n rook-ceph patch cephcluster/rook-ceph --type='json' -p='[{"op": "replace", "path": "/spec/cephVersion/image", "value":"'"${ceph_image}"'"}]'
+    # Ceph v20.2.4+ raises AUTH_INSECURE_SERVICE_KEY_TYPE and AUTH_INSECURE_SERVICE_TICKETS health
+    # errors (CVE-2025-30156) until the core daemon CephX keys are rotated to AES256K, so ask Rook to
+    # rotate them in the same rollout as the Ceph image. CSI keys keep their type because host kernels
+    # older than 7.0 cannot mount with AES256K keys.
+    # https://rook.io/docs/rook/latest/Storage-Configuration/Advanced/cephx-key-rotation/#quick-resolution-guide
+    local daemon_key_generation=
+    daemon_key_generation="$(kubectl -n rook-ceph get cephcluster rook-ceph -o jsonpath='{.spec.security.cephx.daemon.keyGeneration}')"
+    local rotate_daemon_keys=0
+    if [ "${daemon_key_generation:-0}" -lt 2 ]; then
+        rotate_daemon_keys=1
+        kubectl -n rook-ceph patch cephcluster/rook-ceph --type=merge -p '{"spec":{"cephVersion":{"image":"'"${ceph_image}"'"},"security":{"cephx":{"daemon":{"keyRotationPolicy":"KeyGeneration","keyGeneration":2}}}}}'
+    else
+        kubectl -n rook-ceph patch cephcluster/rook-ceph --type='json' -p='[{"op": "replace", "path": "/spec/cephVersion/image", "value":"'"${ceph_image}"'"}]'
+    fi
 
     # https://rook.io/docs/rook/v1.6/ceph-upgrade.html#2-wait-for-the-daemon-pod-updates-to-complete
     if ! "$DIR"/bin/kurl rook wait-for-ceph-version "${ceph_version}-0" --timeout=1200 ; then
@@ -344,6 +459,10 @@ function rook_cluster_deploy_upgrade() {
         bail "New Ceph version failed to deploy"
     fi
 
+    if [ "$rotate_daemon_keys" = "1" ]; then
+        rook_wait_for_daemon_key_rotation
+    fi
+
     rook_patch_insecure_clients
 
     if [ -n "$ROOK_NODES" ]; then
@@ -362,14 +481,14 @@ function rook_cluster_deploy_upgrade() {
     kubectl -n rook-ceph delete --ignore-not-found priorityclass rook-critical
 
     logStep "Checking if the Rook-Ceph cluster upgrade completed successfully"
-    verify_rook_updated_cluster
+    rook_verify_updated_cluster
     logSuccess "Rook-Ceph cluster upgraded successfully"
 }
 
 # Before to finish end report that the upgrade was done with success ensure that
 # only on rook version is found and the ceph status
 # https://rook.io/docs/rook/v1.9/ceph-upgrade.html#3-verify-the-updated-cluster
-function verify_rook_updated_cluster() {
+function rook_verify_updated_cluster() {
     log "Verifying Rook Version Deployed"
     if ! "$DIR"/bin/kurl rook wait-for-rook-version "$ROOK_VERSION" --timeout=1200 ; then
         logWarn "Timeout awaiting Rook version"
@@ -404,7 +523,7 @@ function verify_rook_updated_cluster() {
     fi
 
     log "Verifying Ceph status"
-    if ! $DIR/bin/kurl rook wait-for-health 300 ; then
+    if ! "$DIR"/bin/kurl rook wait-for-health 300 ; then
         kubectl -n rook-ceph exec deploy/rook-ceph-tools -- ceph status
         bail "Failed to verify the updated cluster, Ceph is not healthy"
     fi
@@ -573,7 +692,10 @@ function rook_scale_down_prometheus() {
     kubectl -n monitoring patch prometheus k8s --type='json' --patch '[{"op": "replace", "path": "/spec/replicas", value: 0}]'
     rook_did_scale_down_prometheus=1 # local to caller
     log "Waiting for prometheus pods to be removed"
-    spinner_until 300 prometheus_pods_gone
+    if ! spinner_until 300 prometheus_pods_gone; then
+        logFail "Unable to scale down prometheus"
+        return 1
+    fi
 }
 
 # rook_scale_up_prometheus will scale up prometheus replicas to 2
@@ -644,9 +766,10 @@ function rook_set_ceph_pool_replicas() {
 
 function rook_object_store_output() {
     # Rook operator creates this secret from the user CRD just applied
-    while ! kubectl -n rook-ceph get secret rook-ceph-object-user-rook-ceph-store-kurl >/dev/null 2>&1 ; do
-        sleep 2
-    done
+    if ! spinner_until 300 kubernetes_resource_exists rook-ceph secret rook-ceph-object-user-rook-ceph-store-kurl ; then
+        kubectl -n rook-ceph get cephobjectstoreuser rook-ceph-store-kurl -o yaml || true
+        bail "Timed out waiting for the rook-ceph object store user secret"
+    fi
 
     # create the docker-registry bucket through the S3 API
     export OBJECT_STORE_ACCESS_KEY
@@ -998,13 +1121,13 @@ function rook_maybe_longhorn_migration_checks() {
     echo "Running Longhorn to Rook migration checks ..."
 
     if ! rook_is_healthy_to_upgrade; then
-        bail "Cannot upgrade from Rook to OpenEBS. Rook Ceph is unhealthy."
+        bail "Cannot migrate from Longhorn to Rook. Rook Ceph is unhealthy."
     fi
 
     log "Awaiting 2 minutes to check Longhorn Pod(s) are Running"
     if ! spinner_until 120 check_for_running_pods longhorn-system; then
         logFail "Longhorn has unhealthy Pod(s). Check the namespace longhorn-system"
-        bail "Cannot upgrade from Longhorn to OpenEBS. Longhorn is unhealthy."
+        bail "Cannot migrate from Longhorn to Rook. Longhorn is unhealthy."
     fi
 
     local rook_storage_class="$1"
@@ -1075,7 +1198,8 @@ function rook_prompt_migrate_from_longhorn() {
         bail "Not migrating"
     fi
 
-    local nodes=$(kubectl get nodes --no-headers | wc -l)
+    local nodes=
+    nodes=$(kubectl get nodes --no-headers | wc -l)
     if [ "$nodes" -eq 1 ]; then
         logFail "    ERROR: Your cluster has only one node, making Rook an unsuitable choice as a storage provisioner. You must install OpenEBS instead."
         logFail "    Continuing with the Longhorn to Rook data migration under these conditions may result in unexpected errors potentially CAUSING DATA LOSS."
