@@ -27,7 +27,7 @@ jobs:
       # Fails when someone else pushed to the branch. Skip the note then
       # instead of failing a check that does not gate the PR.
       continue-on-error: true
-      uses: dependabot/fetch-metadata@v3
+      uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
 
     - name: Add release-notes block
       if: steps.metadata.outputs.package-ecosystem == 'go_modules'
