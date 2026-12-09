@@ -267,14 +267,16 @@ function rook_wait_for_daemon_key_rotation() {
 
 # rook_csi_cleanup_legacy_rbac deletes the CSI ServiceAccounts and RBAC that Rook 1.19 created and
 # Rook 1.20+ no longer uses. It runs only once no pod in rook-ceph runs as one of the old
-# ServiceAccounts, so the CSI pods must have rolled onto the new ones first.
+# ServiceAccounts, so the CSI pods must have rolled onto the new ones first. It keeps the
+# ceph-csi-controller-manager ServiceAccount. Rook 1.20+ runs the ceph-csi-operator as ceph-csi, but
+# the operator Deployment still has that name and a chart change could bring the ServiceAccount back.
 function rook_csi_cleanup_legacy_rbac() {
     if [ ! -d "${DIR}/addons/rook/${ROOK_VERSION}/csi" ]; then
         return 0
     fi
 
     local legacy_sas=(
-        ceph-csi-cephfs-ctrlplugin-sa ceph-csi-cephfs-nodeplugin-sa ceph-csi-controller-manager
+        ceph-csi-cephfs-ctrlplugin-sa ceph-csi-cephfs-nodeplugin-sa
         ceph-csi-nfs-ctrlplugin-sa ceph-csi-nfs-nodeplugin-sa ceph-csi-nvmeof-ctrlplugin-sa
         ceph-csi-nvmeof-nodeplugin-sa ceph-csi-rbd-ctrlplugin-sa ceph-csi-rbd-nodeplugin-sa
         rook-csi-cephfs-plugin-sa rook-csi-cephfs-provisioner-sa rook-csi-rbd-plugin-sa
