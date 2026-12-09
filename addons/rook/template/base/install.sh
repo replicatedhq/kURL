@@ -96,7 +96,8 @@ function rook() {
         # check if there is already a CephCluster - if there is, this code should manage it
         if ! kubectl get cephcluster -n rook-ceph rook-ceph >/dev/null 2>&1; then
             log "Rook minimumNodeCount parameter set to ${ROOK_MINIMUM_NODE_COUNT}. Ceph Cluster will be managed by EKCO."
-            rook_csi_cleanup_legacy_rbac
+            # The Rook 1.19 CSI RBAC is not removed here. The CSI pods have not moved to the new
+            # ServiceAccounts yet, so the next run that manages the CephCluster removes it.
             return 0 # do not create a ceph cluster if it should instead be managed by ekco
         fi
     fi
@@ -226,8 +227,32 @@ function rook_csi_drivers_deploy() {
     kubectl -n rook-ceph apply -k "$dst/"
 }
 
-# rook_daemon_keys_rotated succeeds once Rook reports the admin, mon, mgr and OSD CephX keys at
-# generation 2 or later.
+# rook_ceph_has_cephx_cve_fix succeeds when the Ceph version has the CVE-2025-30156 fix (v19.2.6+
+# or v20.2.4+). Those versions report AUTH_INSECURE_SERVICE_* health errors until the daemon CephX
+# keys are rotated.
+function rook_ceph_has_cephx_cve_fix() {
+    local ceph_major='' ceph_minor='' ceph_patch=''
+    semverParse "$1"
+    ceph_major="${major:-0}"
+    ceph_minor="${minor:-0}"
+    ceph_patch="${patch:-0}"
+
+    if [ "$ceph_major" -ge 21 ]; then
+        return 0
+    fi
+    if [ "$ceph_major" -eq 20 ]; then
+        [ "$ceph_minor" -gt 2 ] || { [ "$ceph_minor" -eq 2 ] && [ "$ceph_patch" -ge 4 ]; }
+        return
+    fi
+    if [ "$ceph_major" -eq 19 ]; then
+        [ "$ceph_minor" -gt 2 ] || { [ "$ceph_minor" -eq 2 ] && [ "$ceph_patch" -ge 6 ]; }
+        return
+    fi
+    return 1
+}
+
+# rook_daemon_keys_rotated succeeds once Rook reports the admin, mon, mgr and OSD CephX keys, and
+# the MDS and RGW keys of every CephFilesystem and CephObjectStore, at generation 2 or later.
 function rook_daemon_keys_rotated() {
     local generations=
     generations="$(kubectl -n rook-ceph get cephcluster rook-ceph -o jsonpath='{.status.cephx.admin.keyGeneration} {.status.cephx.mon.keyGeneration} {.status.cephx.mgr.keyGeneration} {.status.cephx.osd.keyGeneration}')" || return 1
@@ -237,7 +262,18 @@ function rook_daemon_keys_rotated() {
         [ "$generation" -ge 2 ] || return 1
         count=$((count+1))
     done
-    [ "$count" -eq 4 ]
+    [ "$count" -eq 4 ] || return 1
+
+    # Rook rotates the MDS and RGW keys after the CephCluster keys, using the same CephCluster
+    # setting. An object with no generation in its status has not been rotated yet.
+    local objects=
+    objects="$(kubectl -n rook-ceph get cephfilesystems.ceph.rook.io,cephobjectstores.ceph.rook.io -o jsonpath='{range .items[*]}{.metadata.name}={.status.cephx.daemon.keyGeneration}{"\n"}{end}')" || return 1
+    local object=
+    while read -r object; do
+        [ -n "$object" ] || continue
+        generation="${object#*=}"
+        { [ -n "$generation" ] && [ "$generation" -ge 2 ]; } || return 1
+    done <<< "$objects"
 }
 
 # rook_daemon_key_rotation_pending succeeds when the CephCluster asks for daemon key generation 2 or
@@ -259,9 +295,22 @@ function rook_wait_for_daemon_key_rotation() {
         bail "Timed out waiting for Rook to rotate the Ceph daemon CephX keys"
     fi
 
+    # Failed and Succeeded pods, such as evicted ones, are not deleted by the rollout, so leave them out
+    local old_toolbox_pods=
+    old_toolbox_pods="$(kubectl -n rook-ceph get pods -l app=rook-ceph-tools --field-selector=status.phase!=Failed,status.phase!=Succeeded -o name)" \
+        || bail "Unable to list the rook-ceph-tools pods"
     kubectl -n rook-ceph rollout restart deployment/rook-ceph-tools
     if ! kubectl -n rook-ceph rollout status deployment/rook-ceph-tools --timeout=300s ; then
         bail "Timed out waiting for the rook-ceph-tools deployment to restart"
+    fi
+    # 'kubectl exec deploy/rook-ceph-tools' can pick an old pod while it terminates, and that pod
+    # still has the old admin keyring. A pod stuck terminating, for example on a NotReady node, should
+    # not stop the upgrade; the health check after this fails if the toolbox still uses the old keyring.
+    if [ -n "$old_toolbox_pods" ]; then
+        # shellcheck disable=SC2086 # one argument per pod
+        if ! kubectl -n rook-ceph wait --for=delete --timeout=300s $old_toolbox_pods ; then
+            logWarn "Timed out waiting for the old rook-ceph-tools pods to terminate"
+        fi
     fi
 }
 
@@ -429,6 +478,13 @@ function rook_cluster_deploy_upgrade() {
     # 5. https://rook.io/docs/rook/v1.6/ceph-upgrade.html#5-verify-the-updated-cluster
     echo "Awaiting Ceph healthy"
 
+    # A previous run may have stopped after asking Rook to rotate the daemon CephX keys. The daemons
+    # already on the new Ceph version report AUTH_INSECURE_SERVICE_* health errors until the rotation
+    # finishes, so wait for it before checking health.
+    if rook_daemon_key_rotation_pending ; then
+        rook_wait_for_daemon_key_rotation
+    fi
+
     # CRD changes makes rook to restart and it takes time to reconcile
     if ! "$DIR"/bin/kurl rook wait-for-health 300 ; then
         kubectl -n rook-ceph exec deploy/rook-ceph-tools -- ceph status
@@ -440,15 +496,16 @@ function rook_cluster_deploy_upgrade() {
 
     # https://rook.io/docs/rook/v1.6/ceph-upgrade.html#1-update-the-main-ceph-daemons
 
-    # Ceph v20.2.4+ raises AUTH_INSECURE_SERVICE_KEY_TYPE and AUTH_INSECURE_SERVICE_TICKETS health
-    # errors (CVE-2025-30156) until the core daemon CephX keys are rotated to AES256K, so ask Rook to
-    # rotate them in the same rollout as the Ceph image. CSI keys keep their type because host kernels
-    # older than 7.0 cannot mount with AES256K keys.
+    # Ceph v19.2.6+ and v20.2.4+ raise AUTH_INSECURE_SERVICE_KEY_TYPE and AUTH_INSECURE_SERVICE_TICKETS
+    # health errors (CVE-2025-30156) until the core daemon CephX keys are rotated to AES256K, so ask
+    # Rook to rotate them in the same rollout as the Ceph image. CSI keys stay on AES because host
+    # kernels older than 7.0 cannot mount with AES256K keys. Upstream cluster.yaml sets the same
+    # keyType for new installs. Setting it does not rotate the existing CSI keys.
     # https://rook.io/docs/rook/latest/Storage-Configuration/Advanced/cephx-key-rotation/#quick-resolution-guide
     local daemon_key_generation=
     daemon_key_generation="$(kubectl -n rook-ceph get cephcluster rook-ceph -o jsonpath='{.spec.security.cephx.daemon.keyGeneration}')"
-    if [ "${daemon_key_generation:-0}" -lt 2 ]; then
-        kubectl -n rook-ceph patch cephcluster/rook-ceph --type=merge -p '{"spec":{"cephVersion":{"image":"'"${ceph_image}"'"},"security":{"cephx":{"daemon":{"keyRotationPolicy":"KeyGeneration","keyGeneration":2}}}}}'
+    if rook_ceph_has_cephx_cve_fix "${ceph_version}" && [ "${daemon_key_generation:-0}" -lt 2 ]; then
+        kubectl -n rook-ceph patch cephcluster/rook-ceph --type=merge -p '{"spec":{"cephVersion":{"image":"'"${ceph_image}"'"},"security":{"cephx":{"daemon":{"keyRotationPolicy":"KeyGeneration","keyGeneration":2},"csi":{"keyType":"aes"}}}}}'
     else
         kubectl -n rook-ceph patch cephcluster/rook-ceph --type='json' -p='[{"op": "replace", "path": "/spec/cephVersion/image", "value":"'"${ceph_image}"'"}]'
     fi
