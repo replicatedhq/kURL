@@ -23,6 +23,10 @@
     source /opt/kurl-testgrid/testhelpers.sh
     minio_object_store_info
     validate_read_write_object_store rwtest testfile.txt
+  unsupportedOSIDs:
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: upgrade-from-latest-longhorn
   installerSpec:
@@ -65,6 +69,10 @@
     minio_object_store_info
     validate_testfile rwtest testfile.txt
     validate_read_write_object_store postupgrade upgradefile.txt
+  unsupportedOSIDs:
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: upgrade-from-rook-1.0.x
   cpu: 6
@@ -158,6 +166,10 @@
     minio_object_store_info
     validate_testfile rwtest testfile.txt
     validate_read_write_object_store postupgrade upgradefile.txt
+  unsupportedOSIDs:
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: upgrade-from-oldest-longhorn
   installerSpec:
@@ -240,6 +252,10 @@
     minio_object_store_info
     validate_testfile rwtest testfile.txt
     validate_read_write_object_store postupgrade upgradefile.txt
+  unsupportedOSIDs:
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: airgap-install
   airgap: true
@@ -268,3 +284,7 @@
     source /opt/kurl-testgrid/testhelpers.sh
     minio_object_store_info
     validate_read_write_object_store rwtest testfile.txt
+  unsupportedOSIDs:
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x

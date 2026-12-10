@@ -97,6 +97,9 @@
     echo "Pod image override success: $pod_image"
   unsupportedOSIDs:
     - ubuntu-1804 # EOL; kurl_install fails here consistently
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: HAProxy Config File Permission Set to 640
   installerSpec:
@@ -175,6 +178,9 @@
       s3Override: "__testdist__"
   unsupportedOSIDs:
     - ubuntu-1804 # EOL; kurl_install fails here consistently
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: Upgrade k8s with the PR version of ekco
   installerSpec:
