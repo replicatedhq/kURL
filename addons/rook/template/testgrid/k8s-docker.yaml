@@ -143,7 +143,7 @@
     kubectl -n default get pvc cephfs-pvc | grep Bound
     kubectl -n default delete pvc cephfs-pvc default-pvc
 
-- name: Upgrade from 1.18.x
+- name: Upgrade from 1.19.x
   flags: "yes"
   installerSpec:
     kubernetes:
@@ -159,7 +159,7 @@
     ekco:
       version: "latest"
     rook:
-      version: "1.18.x"
+      version: "1.19.x"
   upgradeSpec:
     kubernetes:
       version: "1.34.x"

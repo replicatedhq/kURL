@@ -1,0 +1,43 @@
+# kURL overrides for the ceph-csi-drivers chart, applied on top of Rook's
+# deploy/charts/ceph-csi-drivers/values.yaml. They keep the CSI drivers as
+# Rook <= 1.19 configured them.
+operatorConfig:
+  driverSpecDefaults:
+    log:
+      rotation:
+        enabled: false
+    nodePlugin:
+      tolerations:
+      - key: node-role.kubernetes.io/master
+        operator: Exists
+    controllerPlugin:
+      tolerations:
+      - key: node-role.kubernetes.io/master
+        operator: Exists
+drivers:
+  rbd:
+    snapshotPolicy: volumeSnapshot
+    log:
+      rotation:
+        enabled: false
+    nodePlugin:
+      tolerations:
+      - key: node-role.kubernetes.io/master
+        operator: Exists
+    controllerPlugin:
+      tolerations:
+      - key: node-role.kubernetes.io/master
+        operator: Exists
+  cephfs:
+    snapshotPolicy: volumeSnapshot
+    log:
+      rotation:
+        enabled: false
+    nodePlugin:
+      tolerations:
+      - key: node-role.kubernetes.io/master
+        operator: Exists
+    controllerPlugin:
+      tolerations:
+      - key: node-role.kubernetes.io/master
+        operator: Exists

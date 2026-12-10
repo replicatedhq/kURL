@@ -89,6 +89,15 @@ func isStatusHealthy(status cephtypes.CephStatus, ignoreChecks []string) (bool, 
 		// note that it is required to upgrade from 1.0.4-14.2.21 to 1.4.9
 		delete(status.Health.Checks, "AUTH_INSECURE_GLOBAL_ID_RECLAIM_ALLOWED")
 
+		// ignore the CVE-2025-30156 warnings raised by Ceph v19.2.6+/v20.2.4+ while any CephX key still
+		// uses the AES cipher. CSI keys stay AES until every host runs Linux kernel 7.0+, so these can
+		// persist indefinitely. The AUTH_INSECURE_SERVICE_* errors are not ignored.
+		// https://rook.io/docs/rook/latest/Storage-Configuration/Advanced/cephx-key-rotation/#warnings
+		delete(status.Health.Checks, "AUTH_INSECURE_ROTATING_SERVICE_KEY_TYPE")
+		delete(status.Health.Checks, "AUTH_INSECURE_CLIENT_KEY_TYPE")
+		delete(status.Health.Checks, "AUTH_INSECURE_KEYS_ALLOWED")
+		delete(status.Health.Checks, "AUTH_INSECURE_KEYS_CREATABLE")
+
 		// ignore "pool(s) do not have an application enabled", but only when every named pool is an RGW
 		// (object store) pool. Rook's CephObjectStore creates several RGW metadata/bucket pools (named
 		// "<store>.rgw.*", e.g. "rook-ceph-store.rgw.buckets.non-ec") that the RGW daemon tags with its
