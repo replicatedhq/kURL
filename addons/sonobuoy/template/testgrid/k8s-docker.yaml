@@ -3,7 +3,7 @@
     kubernetes:
       version: "1.25.x"
     containerd:
-      version: latest
+      version: "1.7.x"
     flannel:
       version: latest
     openebs:
@@ -20,7 +20,7 @@
     kubernetes:
       version: "1.25.x"
     containerd:
-      version: latest
+      version: "1.7.x"
     flannel:
       version: latest
     openebs:

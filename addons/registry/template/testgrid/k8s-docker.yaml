@@ -58,7 +58,7 @@
     longhorn:
       version: "latest"
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "__testver__"
       s3Override: "__testdist__"
@@ -103,7 +103,7 @@
       isLocalPVEnabled: true
       localPVStorageClassName: default
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "latest"
     goldpinger:
@@ -118,7 +118,7 @@
       isLocalPVEnabled: true
       localPVStorageClassName: default
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "__testver__"
       s3Override: "__testdist__"
@@ -180,7 +180,7 @@
     longhorn:
       version: "latest"
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "2.7.1"
   upgradeSpec:
@@ -191,7 +191,7 @@
     longhorn:
       version: "latest"
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "__testver__"
       s3Override: "__testdist__"
@@ -257,7 +257,7 @@
       isLocalPVEnabled: true
       localPVStorageClassName: default
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       publishPort: 8443
       version: "__testver__"
@@ -276,7 +276,7 @@
     kotsadm:
       version: latest
     containerd:
-      version: latest
+      version: "1.7.x"
   upgradeSpec:
     kubernetes:
       version: 1.24.x
@@ -291,7 +291,7 @@
       version: latest
       disableS3: true
     containerd:
-      version: latest
+      version: "1.7.x"
   unsupportedOSIDs:
     - centos-74 # Rook 1.8+ not supported on 3.10.0-693.el7.x86_64 kernel
 - name: registry_airgap_openebs
@@ -308,7 +308,7 @@
     minio:
       version: "latest"
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "__testver__"
       s3Override: "__testdist__"
