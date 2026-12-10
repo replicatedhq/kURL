@@ -5,7 +5,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "latest"
     kotsadm:
@@ -23,10 +23,6 @@
     source /opt/kurl-testgrid/testhelpers.sh
     minio_object_store_info
     validate_read_write_object_store rwtest testfile.txt
-  unsupportedOSIDs:
-    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: upgrade-from-latest-longhorn
   installerSpec:
@@ -35,7 +31,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "2020-01-25T02-50-51Z"
     longhorn:
@@ -46,7 +42,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "latest"
     kotsadm:
@@ -69,10 +65,6 @@
     minio_object_store_info
     validate_testfile rwtest testfile.txt
     validate_read_write_object_store postupgrade upgradefile.txt
-  unsupportedOSIDs:
-    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: upgrade-from-rook-1.0.x
   cpu: 6
@@ -82,7 +74,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     kotsadm:
       version: "latest"
     rook:
@@ -95,7 +87,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "latest"
     kotsadm:
@@ -127,7 +119,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     kotsadm:
       version: "latest"
     rook:
@@ -141,7 +133,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "latest"
     kotsadm:
@@ -166,10 +158,6 @@
     minio_object_store_info
     validate_testfile rwtest testfile.txt
     validate_read_write_object_store postupgrade upgradefile.txt
-  unsupportedOSIDs:
-    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: upgrade-from-oldest-longhorn
   installerSpec:
@@ -178,7 +166,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "2020-01-25T02-50-51Z"
     longhorn:
@@ -189,7 +177,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "latest"
     kotsadm:
@@ -218,7 +206,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "2020-01-25T02-50-51Z"
     longhorn:
@@ -229,7 +217,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "latest"
     kotsadm:
@@ -252,10 +240,6 @@
     minio_object_store_info
     validate_testfile rwtest testfile.txt
     validate_read_write_object_store postupgrade upgradefile.txt
-  unsupportedOSIDs:
-    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: airgap-install
   airgap: true
@@ -265,7 +249,7 @@
     weave:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "latest"
     kotsadm:
@@ -284,7 +268,3 @@
     source /opt/kurl-testgrid/testhelpers.sh
     minio_object_store_info
     validate_read_write_object_store rwtest testfile.txt
-  unsupportedOSIDs:
-    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x

@@ -30,7 +30,7 @@
     flannel:
       version: latest
     containerd:
-      version: "1.7.x"
+      version: "latest"
     kotsadm:
       version: "latest"
     rook:
@@ -43,7 +43,7 @@
     flannel:
       version: latest
     containerd:
-      version: "1.7.x"
+      version: "latest"
     kotsadm:
       version: "latest"
     openebs:
@@ -76,10 +76,6 @@
     fi
 
 # installation with specified PVC size
-  unsupportedOSIDs:
-    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 - name: install with 20Gi volume (openebs)
   installerSpec:
     kubernetes:
@@ -133,7 +129,7 @@
     longhorn:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "latest"
   upgradeSpec:
@@ -144,7 +140,7 @@
     longhorn:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "__testver__"
       claimSize: "20Gi"
@@ -163,10 +159,6 @@
     kubectl get pvc -n minio minio-pv-claim -o jsonpath='{.spec.resources.requests.storage}' | grep 20Gi
 
 # upgrade from 2020-01-25T02-50-51Z
-  unsupportedOSIDs:
-    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 - name: upgrade minio from 2020-01-25T02-50-51Z (longhorn)
   flags: "yes"
   installerSpec:
@@ -177,7 +169,7 @@
     longhorn:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "2020-01-25T02-50-51Z"
   upgradeSpec:
@@ -188,7 +180,7 @@
     longhorn:
       version: "latest"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "__testver__"
       s3Override: "__testdist__"
@@ -203,10 +195,6 @@
     validate_read_write_object_store postupgrade upgradefile.txt
 
 # upgrade from 2020-01-25T02-50-51Z using openebs
-  unsupportedOSIDs:
-    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 - name: upgrade minio from 2020-01-25T02-50-51Z (openebs)
   flags: "yes"
   installerSpec:
@@ -219,7 +207,7 @@
       isLocalPVEnabled: true
       localPVStorageClassName: "default"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "2020-01-25T02-50-51Z"
   upgradeSpec:
@@ -232,7 +220,7 @@
       isLocalPVEnabled: true
       localPVStorageClassName: "default"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "__testver__"
       s3Override: "__testdist__"
@@ -245,10 +233,6 @@
     minio_object_store_info
     validate_testfile rwtest testfile.txt
     validate_read_write_object_store postupgrade upgradefile.txt
-  unsupportedOSIDs:
-    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: upgrade minio from 2020-01-25T02-50-51Z while increasing PVC claim size (openebs)
   flags: "yes"
@@ -262,7 +246,7 @@
       isLocalPVEnabled: true
       localPVStorageClassName: "default"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "2020-01-25T02-50-51Z"
   upgradeSpec:
@@ -275,7 +259,7 @@
       isLocalPVEnabled: true
       localPVStorageClassName: "default"
     containerd:
-      version: "1.7.x"
+      version: "latest"
     minio:
       version: "__testver__"
       claimSize: "20Gi"
@@ -292,7 +276,3 @@
     echo "PVC size should be 20Gi:"
     kubectl get pvc -n minio minio-pv-claim -o jsonpath='{.spec.resources.requests.storage}'
     kubectl get pvc -n minio minio-pv-claim -o jsonpath='{.spec.resources.requests.storage}' | grep 20Gi
-  unsupportedOSIDs:
-    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
-    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
