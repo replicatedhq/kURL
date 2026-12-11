@@ -58,7 +58,7 @@
     longhorn:
       version: "latest"
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "__testver__"
       s3Override: "__testdist__"
@@ -91,6 +91,10 @@
 
     # pull it from the registry
     ctr -n k8s.io images pull ${CTR_LOCAL} --tlscacert /etc/kubernetes/pki/ca.crt --user "$(echo $DOCKER_AUTH | base64 -d)" $DOCKER_REGISTRY_IP/registry:testtag
+  unsupportedOSIDs:
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: registry_latest_upgrade
   installerSpec:
@@ -103,7 +107,7 @@
       isLocalPVEnabled: true
       localPVStorageClassName: default
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "latest"
     goldpinger:
@@ -118,7 +122,7 @@
       isLocalPVEnabled: true
       localPVStorageClassName: default
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "__testver__"
       s3Override: "__testdist__"
@@ -170,6 +174,10 @@
 
     # pull it from the registry
     ctr -n k8s.io images pull ${CTR_LOCAL} --tlscacert /etc/kubernetes/pki/ca.crt --user "$(echo $DOCKER_AUTH | base64 -d)" $DOCKER_REGISTRY_IP/registry:testtag
+  unsupportedOSIDs:
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: registry_oldest_upgrade
   installerSpec:
@@ -180,7 +188,7 @@
     longhorn:
       version: "latest"
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "2.7.1"
   upgradeSpec:
@@ -191,7 +199,7 @@
     longhorn:
       version: "latest"
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "__testver__"
       s3Override: "__testdist__"
@@ -245,6 +253,8 @@
     ctr -n k8s.io images pull ${CTR_LOCAL} --tlscacert /etc/kubernetes/pki/ca.crt --user "$(echo $DOCKER_AUTH | base64 -d)" $DOCKER_REGISTRY_IP/registry:testtag
   unsupportedOSIDs:
   - amazon-2023 # Kubernetes < 1.24 are not supported on Amazon Linux.
+  - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+  - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 
 - name: registry_publish_port
   installerSpec:
@@ -257,11 +267,15 @@
       isLocalPVEnabled: true
       localPVStorageClassName: default
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       publishPort: 8443
       version: "__testver__"
       s3Override: "__testdist__"
+  unsupportedOSIDs:
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 - name: registry_remove_all_object_storage
   cpu: 5
   installerSpec:
@@ -276,7 +290,7 @@
     kotsadm:
       version: latest
     containerd:
-      version: latest
+      version: "1.7.x"
   upgradeSpec:
     kubernetes:
       version: 1.24.x
@@ -291,9 +305,12 @@
       version: latest
       disableS3: true
     containerd:
-      version: latest
+      version: "1.7.x"
   unsupportedOSIDs:
     - centos-74 # Rook 1.8+ not supported on 3.10.0-693.el7.x86_64 kernel
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
 - name: registry_airgap_openebs
   airgap: true
   installerSpec:
@@ -308,7 +325,7 @@
     minio:
       version: "latest"
     containerd:
-      version: "latest"
+      version: "1.7.x"
     registry:
       version: "__testver__"
       s3Override: "__testdist__"
@@ -348,3 +365,7 @@
 
     # pull it from the registry
     ctr -n k8s.io images pull ${CTR_LOCAL} --tlscacert /etc/kubernetes/pki/ca.crt --user "$(echo $DOCKER_AUTH | base64 -d)" $DOCKER_REGISTRY_IP/registry:testtag
+  unsupportedOSIDs:
+    - amazon-2023 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2404 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
+    - ubuntu-2604 # OS containerd 2.x, Kubernetes < 1.26 needs containerd 1.7.x
