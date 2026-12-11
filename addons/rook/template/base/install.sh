@@ -486,8 +486,9 @@ function rook_cluster_deploy_upgrade() {
     fi
 
     # CRD changes makes rook to restart and it takes time to reconcile
-    if ! "$DIR"/bin/kurl rook wait-for-health 300 ; then
+    if ! rook_wait_for_health 300 ; then
         kubectl -n rook-ceph exec deploy/rook-ceph-tools -- ceph status
+        rook_print_ceph_crashes
         bail "Refusing to update cluster rook-ceph, Ceph is not healthy"
     fi
 
@@ -495,6 +496,19 @@ function rook_cluster_deploy_upgrade() {
     logStep "Upgrading rook-ceph cluster"
 
     # https://rook.io/docs/rook/v1.6/ceph-upgrade.html#1-update-the-main-ceph-daemons
+
+    # Rook says to disable the rook mgr module before Ceph v20. Upgrades do not apply cluster.yaml again.
+    # https://rook.io/docs/rook/v1.20/Upgrade/ceph-upgrade/#disable-the-rook-mgr-module
+    if ! rook_disable_rook_mgr_module ; then
+        bail "Failed to disable the rook mgr module in the CephCluster spec"
+    fi
+    # The operator disables it in the background, so wait before the image change below.
+    log "Awaiting the rook mgr module to be disabled"
+    if ! spinner_until 300 rook_mgr_module_disabled ; then
+        kubectl -n rook-ceph get cephcluster rook-ceph -o jsonpath='{.spec.mgr.modules}{"\n"}' || true
+        kubectl -n rook-ceph exec deploy/rook-ceph-tools -- ceph mgr module ls || true
+        bail "The rook mgr module is still enabled after 5 minutes, or Ceph could not be queried"
+    fi
 
     # Ceph v19.2.6+ and v20.2.4+ raise AUTH_INSECURE_SERVICE_KEY_TYPE and AUTH_INSECURE_SERVICE_TICKETS
     # health errors (CVE-2025-30156) until the core daemon CephX keys are rotated to AES256K, so ask
@@ -544,8 +558,9 @@ function rook_cluster_deploy_upgrade() {
 
     echo "Awaiting Ceph healthy"
 
-    if ! "$DIR"/bin/kurl rook wait-for-health 300 ; then
+    if ! rook_wait_for_health 300 ; then
         kubectl -n rook-ceph exec deploy/rook-ceph-tools -- ceph status
+        rook_print_ceph_crashes
         bail "Failed to verify the updated cluster, Ceph is not healthy"
     fi
 
@@ -554,6 +569,30 @@ function rook_cluster_deploy_upgrade() {
     logStep "Checking if the Rook-Ceph cluster upgrade completed successfully"
     rook_verify_updated_cluster
     logSuccess "Rook-Ceph cluster upgraded successfully"
+}
+
+# rook_wait_for_health waits up to the given number of seconds for Ceph to be healthy.
+function rook_wait_for_health() {
+    local timeout="$1"
+    if rook_should_ignore_mgr_module_crash "$ROOK_VERSION" ; then
+        "$DIR"/bin/kurl rook wait-for-health "$timeout" --ignore-checks RECENT_MGR_MODULE_CRASH
+        return
+    fi
+    "$DIR"/bin/kurl rook wait-for-health "$timeout"
+}
+
+# rook_print_ceph_crashes prints the crashes Ceph has recorded, with their stack traces.
+function rook_print_ceph_crashes() {
+    kubectl -n rook-ceph exec deploy/rook-ceph-tools -- bash -c 'ceph crash ls || exit 1; for id in $(ceph crash ls | tail -n +2 | cut -d " " -f1); do ceph crash info "$id" || true; done' || logWarn "Failed to print the Ceph crashes"
+}
+
+# rook_should_ignore_mgr_module_crash succeeds for Rook 1.20 and later. Upgrading from 1.19 restarts
+# the API server while the rook mgr module is on, and Ceph keeps the crash warning for two weeks.
+# Later versions ignore it too, since one run can upgrade through several minor versions.
+function rook_should_ignore_mgr_module_crash() {
+    local rook_version="$1"
+    semverCompare "$rook_version" "1.20.0"
+    [ "$SEMVER_COMPARE_RESULT" -ge 0 ]
 }
 
 # Before to finish end report that the upgrade was done with success ensure that
@@ -594,8 +633,9 @@ function rook_verify_updated_cluster() {
     fi
 
     log "Verifying Ceph status"
-    if ! "$DIR"/bin/kurl rook wait-for-health 300 ; then
+    if ! rook_wait_for_health 300 ; then
         kubectl -n rook-ceph exec deploy/rook-ceph-tools -- ceph status
+        rook_print_ceph_crashes
         bail "Failed to verify the updated cluster, Ceph is not healthy"
     fi
 }
@@ -931,6 +971,34 @@ function rook_patch_insecure_clients {
     fi
 }
 
+# rook_disable_rook_mgr_module disables the rook module in the CephCluster spec. It changes only that
+# entry, since older installs list other modules, such as pg_autoscaler.
+function rook_disable_rook_mgr_module() {
+    local names=
+    names="$(kubectl -n rook-ceph get cephcluster rook-ceph -o jsonpath='{range .spec.mgr.modules[*]}{.name}{"\n"}{end}')" || return 1
+    if [ -z "$names" ]; then
+        kubectl -n rook-ceph patch cephcluster/rook-ceph --type=merge -p '{"spec":{"mgr":{"modules":[{"name":"rook","enabled":false}]}}}'
+        return
+    fi
+    local line=
+    line="$(echo "$names" | grep -n -x -m 1 rook | cut -d: -f1)"
+    if [ -z "$line" ]; then
+        kubectl -n rook-ceph patch cephcluster/rook-ceph --type=json -p '[{"op":"add","path":"/spec/mgr/modules/-","value":{"name":"rook","enabled":false}}]'
+        return
+    fi
+    # the test op fails the patch if the list changed since it was read
+    local path="/spec/mgr/modules/$((line - 1))"
+    kubectl -n rook-ceph patch cephcluster/rook-ceph --type=json -p '[{"op":"test","path":"'"$path"'/name","value":"rook"},{"op":"add","path":"'"$path"'/enabled","value":false}]'
+}
+
+# rook_mgr_module_disabled succeeds when Ceph reports the rook mgr module off. A query error fails.
+function rook_mgr_module_disabled() {
+    local modules=
+    modules="$(kubectl -n rook-ceph exec deploy/rook-ceph-tools -- ceph mgr module ls -f json 2>/dev/null)" || return 1
+    modules="$(echo "$modules" | grep -o '"enabled_modules": *\[[^]]*\]')" || return 1
+    ! echo "$modules" | grep -q '"rook"'
+}
+
 function rook_clients_secure {
     if kubectl -n rook-ceph exec deploy/rook-ceph-tools -- ceph health detail | grep -q AUTH_INSECURE_GLOBAL_ID_RECLAIM ; then
         return 1
@@ -1133,8 +1201,9 @@ function rook_cephfilesystem_patch() {
     fi
 
     echo "Awaiting Ceph healthy"
-    if ! "$DIR"/bin/kurl rook wait-for-health 1200 ; then
+    if ! rook_wait_for_health 1200 ; then
         kubectl -n rook-ceph exec deploy/rook-ceph-tools -- ceph status
+        rook_print_ceph_crashes
         bail "Refusing to update cluster rook-ceph, Ceph is not healthy"
     fi
 }
