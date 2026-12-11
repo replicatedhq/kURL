@@ -65,6 +65,48 @@ function test_rook_disable_rook_mgr_module() {
     unset MODULE_NAMES
 }
 
+function test_rook_block_pvc_workloads() {
+    # shellcheck disable=SC2329 # called by rook_block_pvc_workloads
+    function kubectl() {
+        case "$*" in
+            "get pv "*)
+                printf '%s\n' "rook-ceph.rbd.csi.ceph.com default/kotsadmdata-kotsadm-0" \
+                    "rook-ceph.rbd.csi.ceph.com app/data" \
+                    "rook-ceph.rbd.csi.ceph.com app/data-bare" \
+                    "rook-ceph.rbd.csi.ceph.com app/job-x-scratch" \
+                    "ceph.rook.io/rook-ceph old/flex-data" \
+                    "rook-ceph.cephfs.csi.ceph.com velero/velero-internal-snapshots"
+                ;;
+            "get pods "*)
+                printf '%s\n' "default|kotsadm-0|StatefulSet|kotsadm|kotsadmdata=kotsadmdata-kotsadm-0 " \
+                    "app|web-5d9f-abcde|ReplicaSet|web-5d9f|tmp= data=data " \
+                    "app|bare|||data=data-bare " \
+                    "app|job-x|Job|job|scratch= " \
+                    "app|other-0|StatefulSet|other|data=unrelated " \
+                    "old|db-0|StatefulSet|db|data=flex-data " \
+                    "velero|node-agent-x|DaemonSet|node-agent|scratch=velero-internal-snapshots "
+                ;;
+            "-n app get replicaset web-5d9f "*)
+                printf '%s' "Deployment/web"
+                ;;
+        esac
+    }
+
+    local workloads=
+    workloads="$(rook_block_pvc_workloads)"
+    assertEquals "lists the owners of pods that mount RBD volumes" "app Deployment/web
+app Job/job
+app Pod/bare
+default StatefulSet/kotsadm
+old StatefulSet/db" "$workloads"
+    assertEquals "leaves out kURL add-ons" "app Deployment/web
+app Job/job
+app Pod/bare
+old StatefulSet/db" "$(rook_block_pvc_apps "$workloads")"
+
+    unset -f kubectl
+}
+
 function test_rook_render_cluster_nodes_tmpl_yaml() {
     local tmpdir=
     tmpdir="$(mktemp -d)"

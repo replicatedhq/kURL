@@ -21,6 +21,11 @@ function rook_upgrade_maybe_report_upgrade_rook() {
         bail "Not upgrading Rook"
     fi
 
+    # on a single node, ask the user to stop workloads on RBD volumes. rook_upgrade stops the add-ons.
+    if commandExists rook_maybe_ask_to_stop_apps ; then
+        rook_maybe_ask_to_stop_apps
+    fi
+
     rook_upgrade_report_upgrade_rook "$current_version" "$desired_version"
 
     # shellcheck disable=SC1090
@@ -149,6 +154,10 @@ function rook_upgrade() {
 
     rook_upgrade_prompt_missing_images "$current_version" "$desired_version"
 
+    if commandExists rook_maybe_stop_addons ; then
+        rook_maybe_stop_addons
+    fi
+
     # delete the mutatingwebhookconfiguration and remove the rook-priority.kurl.sh label
     # as the EKCO rook-priority.kurl.sh mutating webhook is no longer necessary passed Rook
     # 1.0.4.
@@ -166,7 +175,15 @@ function rook_upgrade() {
 
     # if desired_version is greater than 1.4, then continue with the upgrade
     if [ "$(common_upgrade_compare_versions "$desired_version" "1.4")" = "1" ]; then
+        # the steps' rook() must not restore the stopped add-ons, since each step restarts the OSDs
+        # shellcheck disable=SC2034 # read by the rook add-on's rook()
+        ROOK_UPGRADE_STEPPING=1
         rook_upgrade_do_rook_upgrade "$(common_upgrade_max_version "1.4" "$current_version")" "$desired_version"
+        # shellcheck disable=SC2034
+        ROOK_UPGRADE_STEPPING=
+    fi
+    if commandExists rook_restore_addons ; then
+        rook_restore_addons
     fi
 
     rook_enable_ekco_operator
