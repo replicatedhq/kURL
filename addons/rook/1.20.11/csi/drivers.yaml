@@ -1,0 +1,1034 @@
+---
+# Source: ceph-csi-drivers/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rook-ceph-cephfs-csi-ceph-com-ctrlplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rook-ceph-cephfs-csi-ceph-com-nodeplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rook-ceph-rbd-csi-ceph-com-ctrlplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rook-ceph-rbd-csi-ceph-com-nodeplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/cephfs-ctrlplugin-cr-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: rook-ceph-cephfs-csi-ceph-com-ctrlplugin-cr
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - nodes
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - csinodes
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumes
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - delete
+  - patch
+  - update
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumeclaims
+  verbs:
+  - get
+  - list
+  - watch
+  - patch
+  - update
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - storageclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - list
+  - watch
+  - create
+  - update
+  - patch
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - volumeattachments
+  verbs:
+  - get
+  - list
+  - watch
+  - patch
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - volumeattachments/status
+  verbs:
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumeclaims/status
+  verbs:
+  - patch
+- apiGroups:
+  - snapshot.storage.k8s.io
+  resources:
+  - volumesnapshots
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - snapshot.storage.k8s.io
+  resources:
+  - volumesnapshotclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - snapshot.storage.k8s.io
+  resources:
+  - volumesnapshotcontents
+  verbs:
+  - get
+  - list
+  - watch
+  - patch
+  - update
+- apiGroups:
+  - snapshot.storage.k8s.io
+  resources:
+  - volumesnapshotcontents/status
+  verbs:
+  - update
+  - patch
+- apiGroups:
+  - groupsnapshot.storage.k8s.io
+  resources:
+  - volumegroupsnapshotclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - groupsnapshot.storage.k8s.io
+  resources:
+  - volumegroupsnapshotcontents
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - groupsnapshot.storage.k8s.io
+  resources:
+  - volumegroupsnapshotcontents/status
+  verbs:
+  - update
+  - patch
+- apiGroups:
+  - groupsnapshot.storage.openshift.io
+  resources:
+  - volumegroupsnapshotclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - groupsnapshot.storage.openshift.io
+  resources:
+  - volumegroupsnapshotcontents
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - groupsnapshot.storage.openshift.io
+  resources:
+  - volumegroupsnapshotcontents/status
+  verbs:
+  - update
+  - patch
+- apiGroups:
+  - replication.storage.openshift.io
+  resources:
+  - volumegroupreplicationcontents
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - replication.storage.openshift.io
+  resources:
+  - volumegroupreplicationclasses
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts/token
+  verbs:
+  - create
+- apiGroups:
+  - authentication.k8s.io
+  resources:
+  - tokenreviews
+  verbs:
+  - create
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - volumeattributesclasses
+  verbs:
+  - get
+  - list
+  - watch
+---
+# Source: ceph-csi-drivers/templates/cephfs-nodeplugin-cr-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: rook-ceph-cephfs-csi-ceph-com-nodeplugin-cr
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - nodes
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts/token
+  verbs:
+  - create
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - list
+  - watch
+  - create
+  - update
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumes
+  - persistentvolumeclaims
+  verbs:
+  - get
+- apiGroups:
+  - authentication.k8s.io
+  resources:
+  - tokenreviews
+  verbs:
+  - create
+---
+# Source: ceph-csi-drivers/templates/rbd-ctrlplugin-cr-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: rook-ceph-rbd-csi-ceph-com-ctrlplugin-cr
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumes
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - delete
+  - patch
+  - update
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumeclaims
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - storageclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - list
+  - watch
+  - create
+  - update
+  - patch
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - volumeattachments
+  verbs:
+  - get
+  - list
+  - watch
+  - patch
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - volumeattachments/status
+  verbs:
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - nodes
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - csinodes
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumeclaims/status
+  verbs:
+  - patch
+- apiGroups:
+  - snapshot.storage.k8s.io
+  resources:
+  - volumesnapshots
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - snapshot.storage.k8s.io
+  resources:
+  - volumesnapshotclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - snapshot.storage.k8s.io
+  resources:
+  - volumesnapshotcontents
+  verbs:
+  - get
+  - list
+  - watch
+  - patch
+  - update
+- apiGroups:
+  - snapshot.storage.k8s.io
+  resources:
+  - volumesnapshotcontents/status
+  verbs:
+  - update
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts/token
+  verbs:
+  - create
+- apiGroups:
+  - groupsnapshot.storage.k8s.io
+  resources:
+  - volumegroupsnapshotclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - groupsnapshot.storage.k8s.io
+  resources:
+  - volumegroupsnapshotcontents
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - groupsnapshot.storage.k8s.io
+  resources:
+  - volumegroupsnapshotcontents/status
+  verbs:
+  - update
+  - patch
+- apiGroups:
+  - groupsnapshot.storage.openshift.io
+  resources:
+  - volumegroupsnapshotclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - groupsnapshot.storage.openshift.io
+  resources:
+  - volumegroupsnapshotcontents
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - groupsnapshot.storage.openshift.io
+  resources:
+  - volumegroupsnapshotcontents/status
+  verbs:
+  - update
+  - patch
+- apiGroups:
+  - replication.storage.openshift.io
+  resources:
+  - volumegroupreplicationcontents
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - replication.storage.openshift.io
+  resources:
+  - volumegroupreplicationclasses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - authentication.k8s.io
+  resources:
+  - tokenreviews
+  verbs:
+  - create
+- apiGroups:
+  - authorization.k8s.io
+  resources:
+  - subjectaccessreviews
+  verbs:
+  - create
+- apiGroups:
+  - cbt.storage.k8s.io
+  resources:
+  - snapshotmetadataservices
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - volumeattributesclasses
+  verbs:
+  - get
+  - list
+  - watch
+---
+# Source: ceph-csi-drivers/templates/rbd-nodeplugin-cr-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: rook-ceph-rbd-csi-ceph-com-nodeplugin-cr
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumes
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - volumeattachments
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts
+  verbs:
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts/token
+  verbs:
+  - create
+- apiGroups:
+  - ""
+  resources:
+  - nodes
+  verbs:
+  - get
+- apiGroups:
+  - authentication.k8s.io
+  resources:
+  - tokenreviews
+  verbs:
+  - create
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - list
+  - watch
+  - create
+  - update
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumeclaims
+  verbs:
+  - get
+---
+# Source: ceph-csi-drivers/templates/cephfs-ctrlplugin-crb-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: rook-ceph-cephfs-csi-ceph-com-ctrlplugin-crb
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: rook-ceph-cephfs-csi-ceph-com-ctrlplugin-cr
+subjects:
+- kind: ServiceAccount
+  name: rook-ceph-cephfs-csi-ceph-com-ctrlplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/cephfs-nodeplugin-crb-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: rook-ceph-cephfs-csi-ceph-com-nodeplugin-crb
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: rook-ceph-cephfs-csi-ceph-com-nodeplugin-cr
+subjects:
+- kind: ServiceAccount
+  name: rook-ceph-cephfs-csi-ceph-com-nodeplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/rbd-ctrlplugin-crb-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: rook-ceph-rbd-csi-ceph-com-ctrlplugin-crb
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: rook-ceph-rbd-csi-ceph-com-ctrlplugin-cr
+subjects:
+- kind: ServiceAccount
+  name: rook-ceph-rbd-csi-ceph-com-ctrlplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/rbd-nodeplugin-crb-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: rook-ceph-rbd-csi-ceph-com-nodeplugin-crb
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: rook-ceph-rbd-csi-ceph-com-nodeplugin-cr
+subjects:
+- kind: ServiceAccount
+  name: rook-ceph-rbd-csi-ceph-com-nodeplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/cephfs-ctrlplugin-r-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: rook-ceph-cephfs-csi-ceph-com-ctrlplugin-r
+rules:
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - watch
+  - list
+  - delete
+  - update
+  - create
+- apiGroups:
+  - csiaddons.openshift.io
+  resources:
+  - csiaddonsnodes
+  verbs:
+  - get
+  - watch
+  - list
+  - create
+  - update
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+- apiGroups:
+  - apps
+  resources:
+  - replicasets
+  verbs:
+  - get
+- apiGroups:
+  - apps
+  resources:
+  - deployments/finalizers
+  - daemonsets/finalizers
+  verbs:
+  - update
+---
+# Source: ceph-csi-drivers/templates/cephfs-nodeplugin-r-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: rook-ceph-cephfs-csi-ceph-com-nodeplugin-r
+rules:
+- apiGroups:
+  - csiaddons.openshift.io
+  resources:
+  - csiaddonsnodes
+  verbs:
+  - get
+  - watch
+  - list
+  - create
+  - update
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+- apiGroups:
+  - apps
+  resources:
+  - replicasets
+  verbs:
+  - get
+- apiGroups:
+  - apps
+  resources:
+  - deployments/finalizers
+  - daemonsets/finalizers
+  verbs:
+  - update
+---
+# Source: ceph-csi-drivers/templates/rbd-ctrlplugin-r-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: rook-ceph-rbd-csi-ceph-com-ctrlplugin-r
+rules:
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - watch
+  - list
+  - delete
+  - update
+  - create
+- apiGroups:
+  - csiaddons.openshift.io
+  resources:
+  - csiaddonsnodes
+  verbs:
+  - get
+  - watch
+  - list
+  - create
+  - update
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+- apiGroups:
+  - apps
+  resources:
+  - replicasets
+  verbs:
+  - get
+- apiGroups:
+  - apps
+  resources:
+  - deployments/finalizers
+  - daemonsets/finalizers
+  verbs:
+  - update
+---
+# Source: ceph-csi-drivers/templates/rbd-nodeplugin-r-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: rook-ceph-rbd-csi-ceph-com-nodeplugin-r
+rules:
+- apiGroups:
+  - csiaddons.openshift.io
+  resources:
+  - csiaddonsnodes
+  verbs:
+  - get
+  - watch
+  - list
+  - create
+  - update
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+- apiGroups:
+  - apps
+  resources:
+  - replicasets
+  verbs:
+  - get
+- apiGroups:
+  - apps
+  resources:
+  - deployments/finalizers
+  - daemonsets/finalizers
+  verbs:
+  - update
+---
+# Source: ceph-csi-drivers/templates/cephfs-ctrlplugin-rb-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: rook-ceph-cephfs-csi-ceph-com-ctrlplugin-rb
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: rook-ceph-cephfs-csi-ceph-com-ctrlplugin-r
+subjects:
+- kind: ServiceAccount
+  name: rook-ceph-cephfs-csi-ceph-com-ctrlplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/cephfs-nodeplugin-rb-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: rook-ceph-cephfs-csi-ceph-com-nodeplugin-rb
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: rook-ceph-cephfs-csi-ceph-com-nodeplugin-r
+subjects:
+- kind: ServiceAccount
+  name: rook-ceph-cephfs-csi-ceph-com-nodeplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/rbd-ctrlplugin-rb-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: rook-ceph-rbd-csi-ceph-com-ctrlplugin-rb
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: rook-ceph-rbd-csi-ceph-com-ctrlplugin-r
+subjects:
+- kind: ServiceAccount
+  name: rook-ceph-rbd-csi-ceph-com-ctrlplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/rbd-nodeplugin-rb-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: rook-ceph-rbd-csi-ceph-com-nodeplugin-rb
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: rook-ceph-rbd-csi-ceph-com-nodeplugin-r
+subjects:
+- kind: ServiceAccount
+  name: rook-ceph-rbd-csi-ceph-com-nodeplugin-sa
+  namespace: rook-ceph
+---
+# Source: ceph-csi-drivers/templates/driver.yaml
+apiVersion: csi.ceph.io/v1
+kind: Driver
+metadata:
+  name: rook-ceph.cephfs.csi.ceph.com
+  namespace: rook-ceph
+spec:
+  log:
+    verbosity: 0
+  enableFencing: false
+  grpcTimeout: 30
+  snapshotPolicy: volumeSnapshot
+  generateOMapInfo: false
+  fsGroupPolicy: File
+  attachRequired: true
+  deployCsiAddons: false
+  cephFsClientType: kernel
+  kernelMountOptions:
+    {}  # Empty map if not defined
+  fuseMountOptions:
+    {}  # Empty map if not defined
+  # Node Plugin Configuration
+  nodePlugin:
+    serviceAccountName: rook-ceph-cephfs-csi-ceph-com-nodeplugin-sa
+    tolerations: 
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+    imagePullPolicy: IfNotPresent
+    volumes:
+      []  # Empty list if no volumes are defined
+  # Controller Plugin Configuration
+  controllerPlugin:
+    serviceAccountName: rook-ceph-cephfs-csi-ceph-com-ctrlplugin-sa
+    hostNetwork: false
+    replicas: 1
+    privileged: false
+    tolerations:
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+    volumes:
+      []
+---
+# Source: ceph-csi-drivers/templates/driver.yaml
+apiVersion: csi.ceph.io/v1
+kind: Driver
+metadata:
+  name: rook-ceph.rbd.csi.ceph.com
+  namespace: rook-ceph
+spec:
+  log:
+    verbosity: 0
+  enableFencing: false
+  grpcTimeout: 30
+  snapshotPolicy: volumeSnapshot
+  generateOMapInfo: false
+  fsGroupPolicy: File
+  attachRequired: true
+  deployCsiAddons: false
+  cephFsClientType: kernel
+  kernelMountOptions:
+    {}  # Empty map if not defined
+  fuseMountOptions:
+    {}  # Empty map if not defined
+  # Node Plugin Configuration
+  nodePlugin:
+    serviceAccountName: rook-ceph-rbd-csi-ceph-com-nodeplugin-sa
+    tolerations: 
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+    imagePullPolicy: IfNotPresent
+    volumes:
+      []  # Empty list if no volumes are defined
+  # Controller Plugin Configuration
+  controllerPlugin:
+    serviceAccountName: rook-ceph-rbd-csi-ceph-com-ctrlplugin-sa
+    hostNetwork: false
+    replicas: 1
+    privileged: false
+    tolerations:
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+    volumes:
+      []
+---
+# Source: ceph-csi-drivers/templates/operatorConfig.yaml
+apiVersion: csi.ceph.io/v1
+kind: OperatorConfig
+metadata:
+  name: ceph-csi-operator-config
+  namespace: rook-ceph
+spec:
+  
+  driverSpecDefaults:
+    log:
+      verbosity: 0
+    imageSet:
+        name: rook-csi-operator-image-set-configmap
+    enableFencing: false
+    grpcTimeout: 30
+    snapshotPolicy: none
+    generateOMapInfo: false
+    fsGroupPolicy: File
+    attachRequired: true
+    deployCsiAddons: false
+    cephFsClientType: kernel
+    kernelMountOptions:
+      {}  # Empty map if not defined
+    fuseMountOptions:
+      {}  # Empty map if not defined
+    # Node Plugin Configuration
+    nodePlugin:
+      kubeletDirPath: /var/lib/kubelet
+      priorityClassName: system-node-critical
+      tolerations: 
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+      imagePullPolicy: IfNotPresent
+      volumes:
+        []  # Empty list if no volumes are defined
+    # Controller Plugin Configuration
+    controllerPlugin:
+      hostNetwork: false
+      replicas: 1
+      privileged: false
+      priorityClassName: system-cluster-critical
+      tolerations:
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+      volumes:
+        []
+      imagePullPolicy: IfNotPresent
