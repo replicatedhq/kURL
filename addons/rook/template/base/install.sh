@@ -38,6 +38,12 @@ function rook_pre_init() {
         bail "Rook ${ROOK_VERSION} will not be installed due to failed preflight checks."
     fi
 
+    # ignore a value from the environment
+    ROOK_STOP_ADDONS=
+    if [ "$SKIP_ROOK_INSTALL" != "1" ] && rook_upgrade_pending "$current_version" ; then
+        rook_maybe_ask_to_stop_apps
+    fi
+
     rook_prompt_migrate_from_longhorn
 
     rook_lvm2
@@ -57,6 +63,12 @@ function rook_post_init() {
     if [ "$ROOK_DID_DISABLE_EKCO_OPERATOR" = "1" ]; then
         rook_enable_ekco_operator
     fi
+
+    rook_restore_addons
+    if [ -n "${ROOK_STOPPED_APPS:-}" ]; then
+        logWarn "The Rook upgrade is complete. Start these workloads again if you stopped them:"
+        echo "$ROOK_STOPPED_APPS" | sed 's/^/    /'
+    fi
 }
 
 ROOK_CEPH_IMAGE=
@@ -72,6 +84,8 @@ function rook() {
         rook_object_store_output
         return 0
     fi
+
+    rook_maybe_stop_addons
 
     # Disable EKCO updates
     # Disallow the EKCO operator from updating Rook custom resources during a Rook upgrade
@@ -103,6 +117,10 @@ function rook() {
     fi
 
     rook_cluster_deploy
+    # start the add-ons before later add-ons check them. A multi-minor upgrade does it after its last step.
+    if [ "${ROOK_UPGRADE_STEPPING:-}" != "1" ]; then
+        rook_restore_addons
+    fi
 
     rook_dashboard_ready_spinner
     export CEPH_DASHBOARD_URL=http://rook-ceph-mgr-dashboard.rook-ceph.svc.cluster.local:7000
@@ -760,6 +778,311 @@ function rook_cluster_deploy_upgrade_pvmigrator() {
         --pv-migrator-bin-path "$bin_path" \
         --ceph-migrator-image "$migrator_image" )
     logSuccess "Rook Flex volumes to CSI volumes migrated successfully"
+}
+
+# kURL add-on workloads that can use a Rook block volume. kURL stops and restarts these itself.
+ROOK_BLOCK_PVC_ADDONS="default StatefulSet/kotsadm
+default StatefulSet/kotsadm-rqlite
+default StatefulSet/kotsadm-minio
+default StatefulSet/kotsadm-postgres
+${MINIO_NAMESPACE:-minio} Deployment/minio
+${MINIO_NAMESPACE:-minio} StatefulSet/ha-minio
+kurl Deployment/registry
+logging StatefulSet/es-cluster
+monitoring StatefulSet/prometheus-k8s"
+
+# On a single node, a mapped RBD volume can stop the restarted OSD from starting, since the OSD reads
+# every block device while it starts (https://github.com/rook/rook/issues/18483).
+
+# rook_maybe_ask_to_stop_apps asks the user to stop their workloads that use RBD volumes. It does
+# not change the cluster, so the user can press Ctrl+C and run the script again.
+function rook_maybe_ask_to_stop_apps() {
+    ROOK_STOP_ADDONS=
+    ROOK_APPS_RUNNING=
+    local nodes='' i
+    for i in $(seq 1 12); do
+        if nodes="$(kubectl get nodes --no-headers 2>/dev/null)"; then
+            break
+        fi
+        if [ "$i" = "12" ]; then
+            bail "Failed to list the Kubernetes nodes"
+        fi
+        sleep 5
+    done
+    if [ "$(echo "$nodes" | grep -c .)" -ne 1 ]; then
+        return 0
+    fi
+    ROOK_STOP_ADDONS=1
+
+    local workloads=
+    workloads="$(rook_block_pvc_workloads)" || bail "Failed to list the workloads that use Rook block volumes"
+    local user_workloads=
+    user_workloads="$(rook_block_pvc_apps "$workloads")"
+    if [ -n "$user_workloads" ]; then
+        rook_ask_to_stop_apps "$user_workloads"
+    fi
+}
+
+# rook_maybe_stop_addons stops the kURL add-ons and ekco before Rook changes the cluster. It
+# does nothing unless rook_maybe_ask_to_stop_apps ran first.
+function rook_maybe_stop_addons() {
+    if [ "${ROOK_STOP_ADDONS:-}" != "1" ]; then
+        return 0
+    fi
+
+    local workloads=
+    workloads="$(rook_block_pvc_workloads)" || bail "Failed to list the workloads that use Rook block volumes"
+
+    # a controller may have started them again since the user confirmed
+    local user_workloads=
+    user_workloads="$(rook_block_pvc_apps "$workloads")"
+    if [ -n "$user_workloads" ] && [ -z "${ROOK_APPS_RUNNING:-}" ]; then
+        logFail "These workloads use Rook block volumes again:"
+        echo "$user_workloads" | sed 's/^/    /'
+        bail "Stop them, then run this script again"
+    fi
+
+    rook_stop_addons "$workloads"
+    rook_scale_down_ekco
+    # a multi-minor upgrade calls rook() again later
+    ROOK_STOP_ADDONS=
+
+    log "Waiting for the kURL add-ons that use Rook block volumes to stop"
+    if ! spinner_until 300 rook_block_pvc_addons_stopped ; then
+        workloads="$(rook_block_pvc_workloads)" || bail "Failed to list the workloads that use Rook block volumes"
+        logFail "These kURL add-ons still use Rook block volumes:"
+        grep -xF -f <(echo "$ROOK_BLOCK_PVC_ADDONS") <<< "$workloads" | sed 's/^/    /' || true
+        bail "The kURL add-ons did not stop"
+    fi
+
+    if [ -n "${ROOK_APPS_RUNNING:-}" ]; then
+        return 0
+    fi
+    log "Waiting for Rook block volumes to be unmapped from this node"
+    if ! spinner_until 300 rook_rbd_devices_unmapped ; then
+        bail "Rook block volumes are still mapped on this node ($(ls /sys/bus/rbd/devices | tr '\n' ' ')). Stop the workloads that use them, then run this script again."
+    fi
+}
+
+# rook_ask_to_stop_apps asks the user to stop the given workloads and waits until they are
+# gone. When it cannot prompt, it warns and continues.
+function rook_ask_to_stop_apps() {
+    local user_workloads="$1"
+    ROOK_STOPPED_APPS="$user_workloads"
+    while [ -n "$user_workloads" ]; do
+        logWarn "This node runs the only Ceph OSD, and the Rook upgrade restarts it."
+        logWarn "While the OSD is down, I/O to Rook block volumes hangs, and if one is still in use the OSD can fail to start again."
+        logWarn "Stop these workloads, for example by scaling them to 0 replicas. kURL stops its own add-ons."
+        echo "$user_workloads" | sed 's/^/    /'
+        logWarn "You can stop them from another terminal, or press Ctrl+C, stop them, and run this script again."
+        logWarn "Start them again after the upgrade is complete."
+        if [ "$ASSUME_YES" = "1" ] ; then
+            logWarn "The installer was told to accept all prompts, so the upgrade continues with these workloads running."
+            ROOK_APPS_RUNNING=1
+            return 0
+        fi
+        if ! prompts_can_prompt ; then
+            logWarn "This shell cannot prompt, so the upgrade continues with these workloads running."
+            ROOK_APPS_RUNNING=1
+            return 0
+        fi
+        printf "Have you stopped these workloads? "
+        if ! confirmN ; then
+            bail "Stop the workloads listed above, then run this script again"
+        fi
+        spinner_until 120 rook_block_pvc_apps_stopped || true
+        local workloads=
+        workloads="$(rook_block_pvc_workloads)" || bail "Failed to list the workloads that use Rook block volumes"
+        user_workloads="$(rook_block_pvc_apps "$workloads")"
+    done
+}
+
+# rook_block_pvc_workloads prints "<namespace> <kind>/<name>" for each workload with a pod that mounts a
+# Rook RBD volume. It prints a Deployment instead of its ReplicaSet, and Pod/<name> for a bare pod.
+function rook_block_pvc_workloads() {
+    local pvs=
+    pvs="$(kubectl get pv -o jsonpath='{range .items[*]}{.spec.csi.driver}{.spec.flexVolume.driver} {.spec.claimRef.namespace}/{.spec.claimRef.name}{"\n"}{end}')" || return 1
+    local claims=
+    claims="$(echo "$pvs" | awk '$1 ~ /\.rbd\.csi\.ceph\.com$/ || $1 ~ /^(ceph\.)?rook\.io\// {print $2}')"
+    if [ -z "$claims" ]; then
+        return 0
+    fi
+
+    # volumes print as <volume>=<claim>. A generic ephemeral volume's claim is named <pod>-<volume>.
+    local pods=
+    pods="$(kubectl get pods --all-namespaces --field-selector=status.phase!=Succeeded,status.phase!=Failed \
+        -o jsonpath='{range .items[*]}{.metadata.namespace}|{.metadata.name}|{.metadata.ownerReferences[0].kind}|{.metadata.ownerReferences[0].name}|{range .spec.volumes[*]}{.name}={.persistentVolumeClaim.claimName} {end}{"\n"}{end}')" || return 1
+
+    local ns pod kind name volumes volume pvc owner
+    while IFS='|' read -r ns pod kind name volumes; do
+        for volume in $volumes; do
+            pvc="${volume#*=}"
+            if [ -z "$pvc" ]; then
+                pvc="$pod-${volume%%=*}"
+            fi
+            if ! grep -qxF "$ns/$pvc" <<< "$claims"; then
+                continue
+            fi
+            if [ -z "$kind" ]; then
+                echo "$ns Pod/$pod"
+            elif [ "$kind" = "ReplicaSet" ]; then
+                owner="$(kubectl -n "$ns" get replicaset "$name" -o jsonpath='{.metadata.ownerReferences[0].kind}/{.metadata.ownerReferences[0].name}' 2>/dev/null || true)"
+                if [ -z "$owner" ] || [ "$owner" = "/" ]; then
+                    owner="ReplicaSet/$name"
+                fi
+                echo "$ns $owner"
+            else
+                echo "$ns $kind/$name"
+            fi
+            break
+        done
+    done <<< "$pods" | sort -u
+}
+
+# rook_block_pvc_apps prints the given workloads that are not kURL add-ons.
+function rook_block_pvc_apps() {
+    local workloads="$1"
+    local workload
+    while read -r workload; do
+        if [ -n "$workload" ] && ! grep -qxF "$workload" <<< "$ROOK_BLOCK_PVC_ADDONS"; then
+            echo "$workload"
+        fi
+    done <<< "$workloads"
+}
+
+function rook_block_pvc_apps_stopped() {
+    local workloads=
+    workloads="$(rook_block_pvc_workloads)" || return 1
+    [ -z "$(rook_block_pvc_apps "$workloads")" ]
+}
+
+# rook_block_pvc_addons_stopped succeeds when no pod of a kURL add-on mounts an RBD volume.
+function rook_block_pvc_addons_stopped() {
+    local workloads=
+    workloads="$(rook_block_pvc_workloads)" || return 1
+    [ "$(rook_block_pvc_apps "$workloads")" = "$workloads" ]
+}
+
+function rook_rbd_devices_unmapped() {
+    [ -z "$(ls -A /sys/bus/rbd/devices 2>/dev/null)" ]
+}
+
+# rook_stop_addons scales the kURL add-ons in the given list to 0. It saves their
+# replica counts in a ConfigMap first, so a later run can restore them if this one fails.
+function rook_stop_addons() {
+    local workloads="$1"
+    local scaled='' ns ref replicas
+    while read -r ns ref; do
+        if [ -z "$ns" ] || [ "$ref" = "StatefulSet/prometheus-k8s" ] || ! grep -qxF "$ns $ref" <<< "$ROOK_BLOCK_PVC_ADDONS"; then
+            continue
+        fi
+        replicas="$(kubectl -n "$ns" get "$ref" -o jsonpath='{.spec.replicas}' 2>/dev/null || true)"
+        if [ "${replicas:-0}" -gt 0 ]; then
+            scaled="${scaled}${ns} ${ref} ${replicas}"$'\n'
+        fi
+    done <<< "$workloads"
+    # kotsadm cannot work without rqlite, so stop it first
+    if grep -q "^default StatefulSet/kotsadm-rqlite " <<< "$scaled" && kubernetes_resource_exists default deployment kotsadm ; then
+        replicas="$(kubectl -n default get deployment kotsadm -o jsonpath='{.spec.replicas}')"
+        if [ "${replicas:-0}" -gt 0 ]; then
+            scaled="default Deployment/kotsadm ${replicas}"$'\n'"${scaled}"
+        fi
+    fi
+    if kubernetes_resource_exists monitoring prometheus k8s ; then
+        replicas="$(kubectl -n monitoring get prometheus k8s -o jsonpath='{.spec.replicas}')"
+        if [ "${replicas:-0}" -gt 0 ]; then
+            scaled="${scaled}monitoring Prometheus/k8s ${replicas}"$'\n'
+        fi
+    fi
+    if [ -z "$scaled" ]; then
+        return 0
+    fi
+
+    # keep the counts from an earlier run, since those workloads may already be at 0
+    local saved=
+    saved="$(kubectl -n kurl get configmap rook-upgrade-scaled-down -o jsonpath='{.data.workloads}' 2>/dev/null || true)"
+    while read -r ns ref replicas; do
+        if [ -n "$ns" ] && ! grep -q "^$ns $ref " <<< "$saved"; then
+            saved="${saved}${ns} ${ref} ${replicas}"$'\n'
+        fi
+    done <<< "$scaled"
+    kubectl -n kurl create configmap rook-upgrade-scaled-down --from-literal=workloads="$saved" --dry-run=client -o yaml | kubectl apply -f -
+
+    while read -r ns ref replicas; do
+        if [ -z "$ns" ]; then
+            continue
+        fi
+        log "Scaling down $ns $ref"
+        if [ "$ref" = "Prometheus/k8s" ]; then
+            kubectl -n "$ns" patch prometheus k8s --type=merge -p '{"spec":{"replicas":0}}'
+        else
+            kubectl -n "$ns" scale "$ref" --replicas=0
+        fi
+    done <<< "$scaled"
+}
+
+# rook_restore_addons restores the replica counts saved by rook_stop_addons.
+function rook_restore_addons() {
+    if ! kubernetes_resource_exists kurl configmap rook-upgrade-scaled-down ; then
+        return 0
+    fi
+    local saved=
+    saved="$(kubectl -n kurl get configmap rook-upgrade-scaled-down -o jsonpath='{.data.workloads}')"
+    local ns ref replicas failed='' err=
+    while read -r ns ref replicas; do
+        if [ -z "$ns" ]; then
+            continue
+        fi
+        if [ "$ref" = "Prometheus/k8s" ]; then
+            ref="prometheus/k8s"
+        fi
+        if ! err="$(kubectl -n "$ns" get "$ref" 2>&1 >/dev/null)"; then
+            # nothing to restore for a deleted workload
+            if grep -q "NotFound" <<< "$err"; then
+                continue
+            fi
+            logWarn "Failed to get $ns $ref, the next run will try again: $err"
+            failed="${failed}${ns} ${ref} ${replicas}"$'\n'
+            continue
+        fi
+        log "Scaling up $ns $ref to $replicas"
+        if [ "$ref" = "prometheus/k8s" ]; then
+            kubectl -n "$ns" patch prometheus k8s --type=merge -p "{\"spec\":{\"replicas\":$replicas}}" && continue
+        else
+            kubectl -n "$ns" scale "$ref" --replicas="$replicas" && continue
+        fi
+        logWarn "Failed to scale up $ns $ref, the next run will try again"
+        failed="${failed}${ns} ${ref} ${replicas}"$'\n'
+    done <<< "$saved"
+
+    # keep the failed ones for the next run
+    if [ -n "$failed" ]; then
+        kubectl -n kurl create configmap rook-upgrade-scaled-down --from-literal=workloads="$failed" --dry-run=client -o yaml | kubectl apply -f -
+    else
+        kubectl -n kurl delete configmap rook-upgrade-scaled-down
+    fi
+}
+
+# rook_upgrade_pending succeeds when this run will restart the Rook daemons: the Rook version
+# changes, or an earlier run updated Rook but not Ceph.
+function rook_upgrade_pending() {
+    local current_version="$1"
+    if [ -z "$current_version" ]; then
+        return 1
+    fi
+    local err=
+    if ! err="$(kubectl -n rook-ceph get cephcluster rook-ceph 2>&1 >/dev/null)"; then
+        if grep -q "NotFound" <<< "$err"; then
+            return 1
+        fi
+        bail "Failed to get the rook-ceph CephCluster: $err"
+    fi
+    if [ "$current_version" != "$ROOK_VERSION" ]; then
+        return 0
+    fi
+    local ceph_version=
+    ceph_version="$(echo "__CEPH_IMAGE__" | awk 'BEGIN { FS=":v" } ; {print $2}')"
+    ! rook_ceph_version_deployed "$ceph_version"
 }
 
 # rook_scale_down_ekco will scale down ekco to 0 replicas
