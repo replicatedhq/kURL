@@ -111,6 +111,101 @@ function rook_csi_images() {
     echo "$images" | sed -E 's/"([^\/]+\/)?([^\/]+)\/([^:]+):([^" ]+)"/image \2-\3 \1\2\/\3:\4/'
 }
 
+# rook_csi_image_set fills the CSI image-set ConfigMap. From Rook 1.21 the
+# rook-ceph chart renders its image keys empty, so ceph-csi-operator would pull
+# its compiled-in upstream images, which airgap installs do not have. Set every
+# key ceph-csi-operator reads to its default image, so use_securebuild_images
+# rewrites them to the SecureBuild images bundled in the Manifest.
+function rook_csi_image_set() {
+    local dir="$1"
+
+    [ "$(printf '%s\n' "1.21.0" "$VERSION" | sort -V | head -n 1)" = "1.21.0" ] || return 0
+
+    # The YAML check below runs `yq e`, from mikefarah yq v4 or later.
+    if ! printf 'a: 1\n' | yq e '.' - > /dev/null 2>&1; then
+        echo "yq v4 or later from https://github.com/mikefarah/yq is required to generate Rook ${VERSION}" >&2
+        return 1
+    fi
+
+    local csi_operator_version=
+    csi_operator_version="$(grep -m1 -oE 'quay\.io/cephcsi/ceph-csi-operator:[^" ]+' "${dir}/operator/deployment.yaml" | cut -d: -f2 || true)"
+    if [ -z "$csi_operator_version" ]; then
+        echo "failed to find the ceph-csi-operator image in ${dir}/operator/deployment.yaml" >&2
+        return 1
+    fi
+    local defaults_go=
+    if ! defaults_go="$(curl -fsSL "https://raw.githubusercontent.com/ceph/ceph-csi-operator/${csi_operator_version}/internal/controller/defaults.go")"; then
+        echo "failed to download ceph-csi-operator ${csi_operator_version} defaults.go" >&2
+        return 1
+    fi
+    # "key": "image" pairs, where key is the image-set ConfigMap key
+    local images=
+    images="$(echo "${defaults_go}" | sed -n '/imageDefaults/,/^}/p' | sed -nE 's~^[[:space:]]*"([^"]+)":[[:space:]]*"([^"]+)",?[[:space:]]*(//.*)?$~\1 \2~p')"
+    if [ -z "$images" ]; then
+        echo "failed to extract CSI images from ceph-csi-operator ${csi_operator_version} defaults.go" >&2
+        return 1
+    fi
+
+    # Edit only the image-set ConfigMap: fill its empty keys and add any key the
+    # chart does not render, such as snapshot-metadata.
+    local configmap="${dir}/operator/configmap.yaml"
+    local tmp=
+    tmp="$(mktemp)"
+    if ! awk '
+        FNR == NR { image[$1] = $2; keys[++n] = $1; next }
+        # emit prints a line and counts the image-set keys it writes, and how
+        # many of them have a value, for the check at the end.
+        function emit(line,   k) {
+            print line
+            if (in_set && line ~ /^  [[:alnum:]_-]+:/) {
+                k = line; sub(/^  /, "", k); sub(/:.*/, "", k)
+                total[k]++
+                if (line ~ /^  [[:alnum:]_-]+: "[^"]+"$/) filled[k]++
+            }
+        }
+        function add_missing(   i) {
+            for (i = 1; i <= n; i++) if (!(keys[i] in seen)) emit("  " keys[i] ": \"" image[keys[i]] "\"")
+            in_data = 0
+        }
+        function check(   i) {
+            for (i = 1; i <= n; i++) {
+                if (total[keys[i]] != 1 || filled[keys[i]] != 1) {
+                    print "image-set key " keys[i] " is not set exactly once" > "/dev/stderr"; failed = 1
+                }
+            }
+        }
+        in_data && !/^  [[:alnum:]_-]+: / { add_missing() }
+        /^---/ { if (in_set) check(); in_set = 0 }
+        $0 == "  name: rook-csi-operator-image-set-configmap" { in_set = 1; found = 1 }
+        in_set && $0 == "data:" { in_data = 1; emit($0); next }
+        in_data && /^  [[:alnum:]_-]+: / {
+            key = $1; sub(/:$/, "", key); seen[key] = 1
+            if ($0 == "  " key ": \"\"") {
+                if (!(key in image)) { print "no ceph-csi-operator default image for image-set key " key > "/dev/stderr"; failed = 1 }
+                else { emit("  " key ": \"" image[key] "\""); next }
+            }
+        }
+        { emit($0) }
+        END {
+            if (in_data) add_missing()
+            if (in_set) check()
+            if (!found) { print "image-set ConfigMap rook-csi-operator-image-set-configmap not found" > "/dev/stderr"; failed = 1 }
+            exit failed
+        }
+    ' <(echo "$images") "$configmap" > "$tmp"; then
+        echo "failed to fill the CSI image-set ConfigMap in ${configmap}" >&2
+        rm -f "$tmp"
+        return 1
+    fi
+    if ! yq e '.' "$tmp" > /dev/null; then
+        echo "generated ${configmap} is not valid YAML" >&2
+        rm -f "$tmp"
+        return 1
+    fi
+    cat "$tmp" > "$configmap"
+    rm -f "$tmp"
+}
+
 # rook_csi_drivers renders the ceph-csi-drivers chart into csi/. Rook 1.20+ no
 # longer creates the CSI OperatorConfig, Driver CRs or driver ServiceAccounts and
 # RBAC, and expects them from this chart. The chart version follows the
@@ -220,6 +315,7 @@ function generate() {
         grep ' image: '  "${dir}/cluster/cluster.yaml" | sed -E 's/ *image: "*([^\/]+\/)?([^\/]+)\/([^:]+):([^" ]+).*/image \2-\3 \1\2\/\3:\4/' ; \
         rook_csi_images "${dir}" "${github_content_url}" ; \
     } >> "${dir}/Manifest"
+    rook_csi_image_set "${dir}"
     use_securebuild_images
 }
 
