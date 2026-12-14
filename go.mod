@@ -3,7 +3,7 @@ module github.com/replicatedhq/kurl
 go 1.27.3
 
 require (
-	code.cloudfoundry.org/bytefmt v0.100.0
+	code.cloudfoundry.org/bytefmt v0.101.0
 	github.com/Masterminds/sprig v2.22.0+incompatible
 	github.com/apparentlymart/go-cidr v1.1.1
 	github.com/briandowns/spinner v1.23.2
