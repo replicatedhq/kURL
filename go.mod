@@ -42,11 +42,11 @@ require (
 	gopkg.in/yaml.v2 v2.4.0
 	gopkg.in/yaml.v3 v3.0.1
 	gotest.tools v2.2.0+incompatible
-	k8s.io/api v0.37.3
-	k8s.io/apimachinery v0.37.3
-	k8s.io/cli-runtime v0.37.3
-	k8s.io/client-go v0.37.3
-	k8s.io/code-generator v0.37.3
+	k8s.io/api v0.37.4
+	k8s.io/apimachinery v0.37.4
+	k8s.io/cli-runtime v0.37.4
+	k8s.io/client-go v0.37.4
+	k8s.io/code-generator v0.37.4
 	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
 	sigs.k8s.io/controller-runtime v0.25.3
 	sigs.k8s.io/controller-tools v0.23.0
@@ -318,7 +318,7 @@ require (
 	k8s.io/kubectl v0.37.3 // indirect
 	k8s.io/kubelet v0.37.3 // indirect
 	k8s.io/metrics v0.37.3 // indirect
-	k8s.io/streaming v0.37.3 // indirect
+	k8s.io/streaming v0.37.4 // indirect
 	oras.land/oras-go/v2 v2.7.0 // indirect
 	periph.io/x/host/v3 v3.8.5 // indirect
 	sigs.k8s.io/json v0.0.0-20260909141634-11ed52e25bc5 // indirect
