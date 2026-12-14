@@ -121,6 +121,12 @@ function rook_csi_image_set() {
 
     [ "$(printf '%s\n' "1.21.0" "$VERSION" | sort -V | head -n 1)" = "1.21.0" ] || return 0
 
+    # The YAML check below runs `yq e`, from mikefarah yq v4 or later.
+    if ! printf 'a: 1\n' | yq e '.' - > /dev/null 2>&1; then
+        echo "yq v4 or later from https://github.com/mikefarah/yq is required to generate Rook ${VERSION}" >&2
+        return 1
+    fi
+
     local csi_operator_version=
     csi_operator_version="$(grep -m1 -oE 'quay\.io/cephcsi/ceph-csi-operator:[^" ]+' "${dir}/operator/deployment.yaml" | cut -d: -f2 || true)"
     if [ -z "$csi_operator_version" ]; then
