@@ -191,6 +191,11 @@ function rook_csi_image_set() {
         rm -f "$tmp"
         return 1
     fi
+    if ! yq e '.' "$tmp" > /dev/null; then
+        echo "generated ${configmap} is not valid YAML" >&2
+        rm -f "$tmp"
+        return 1
+    fi
     cat "$tmp" > "$configmap"
     rm -f "$tmp"
 }
