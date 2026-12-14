@@ -639,7 +639,7 @@ jobs:
       # comment when the run completes (comment edits don't notify).
       - name: Append queued Testgrid run to the sticky comment
         if: needs.testgrid-run.result == 'success'
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: testgrid-pr
           append: true
@@ -681,7 +681,7 @@ jobs:
 
       - name: Append RC build failure to the sticky comment
         if: contains(needs.*.result, 'failure')
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: testgrid-pr
           append: true
