@@ -385,6 +385,42 @@ function generate_step_versions() {
     sed -i 's|^ROOK_STEP_VERSIONS=(.*|ROOK_STEP_VERSIONS=('"${steps[*]}"')|' ../../../scripts/Manifest
 }
 
+# update_testgrid_upgrade_from moves the "Upgrade from X.Y.x" Testgrid test to the minor
+# before $VERSION, since Rook upgrades cannot skip minors. It never moves the test back,
+# so regenerating an older patch with --version leaves it alone.
+function update_testgrid_upgrade_from() {
+    local spec="testgrid/k8s-docker.yaml"
+    local major=
+    local minor=
+    major="$(echo "$VERSION" | cut -d. -f1)"
+    minor="$(echo "$VERSION" | cut -d. -f2)"
+    local target="${major}.$((minor - 1))"
+
+    if ! grep -Eq "^${major}\.$((minor - 1))\.[0-9]+$" <<< "$(find ../ -maxdepth 1 -type d -printf '%P\n')" ; then
+        echo "no Rook ${target}.x add-on found, not updating the Testgrid upgrade test" >&2
+        return
+    fi
+
+    local names=
+    names="$(grep -E '^- name: Upgrade from [0-9]+\.[0-9]+\.x$' "$spec" || true)"
+    if [ "$(echo "$names" | grep -c .)" != "1" ]; then
+        echo "expected one 'Upgrade from X.Y.x' test in $spec, not updating it" >&2
+        return
+    fi
+    local current=
+    current="$(echo "$names" | sed -E 's/^- name: Upgrade from ([0-9]+\.[0-9]+)\.x$/\1/')"
+
+    if [ "$(printf '%s\n' "$current" "$target" | sort -V | tail -n 1)" = "$current" ]; then
+        return
+    fi
+
+    # Only touch the upgrade test's own block: from its name line up to the next test.
+    sed -i -E "/^- name: Upgrade from ${current//./\\.}\.x$/,/^- name: /{
+        s/^- name: Upgrade from ${current//./\\.}\.x$/- name: Upgrade from ${target}.x/
+        s/^( +version: )\"${current//./\\.}\.x\"$/\1\"${target}.x\"/
+    }" "$spec"
+}
+
 function parse_flags() {
     for i in "$@"; do
         case ${1} in
@@ -432,6 +468,8 @@ function main() {
     add_as_latest
 
     generate_step_versions
+
+    update_testgrid_upgrade_from
 
     echo "rook_version=$VERSION" >> "$GITHUB_OUTPUT"
 }
