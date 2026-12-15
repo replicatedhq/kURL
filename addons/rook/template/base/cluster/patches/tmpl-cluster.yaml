@@ -22,5 +22,12 @@ spec:
       requests:
         cpu: "300m"
         memory: "1024Mi"
+  network:
+    connections:
+      # Keep the legacy msgr v1 protocol (port 6789) enabled. Rook 1.21 example
+      # manifests set requireMsgr2 to true, but msgr v1 is still enabled by default
+      # in Ceph and fully supported. Kernel RBD and CephFS clients need kernel 5.11
+      # or later for msgr v2, and kURL supports hosts with older kernels.
+      requireMsgr2: false
   storage:
     deviceFilter: "${ROOK_BLOCK_DEVICE_FILTER}"

@@ -107,6 +107,20 @@ old StatefulSet/db" "$(rook_block_pvc_apps "$workloads")"
     unset -f kubectl
 }
 
+function test_rook_should_fail_install_kubernetes_version() {
+    # shellcheck disable=SC2034
+    local EKCO_VERSION=
+    # shellcheck disable=SC2034
+    local ROOK_VERSION KUBERNETES_TARGET_VERSION_MINOR
+
+    ROOK_VERSION=1.21.4 KUBERNETES_TARGET_VERSION_MINOR=31
+    assertEquals "Rook 1.21 on Kubernetes 1.31" "0" "$(rook_should_fail_install >/dev/null 2>&1; echo $?)"
+    ROOK_VERSION=1.21.4 KUBERNETES_TARGET_VERSION_MINOR=32
+    assertEquals "Rook 1.21 on Kubernetes 1.32" "1" "$(rook_should_fail_install >/dev/null 2>&1; echo $?)"
+    ROOK_VERSION=1.20.11 KUBERNETES_TARGET_VERSION_MINOR=31
+    assertEquals "Rook 1.20 on Kubernetes 1.31" "1" "$(rook_should_fail_install >/dev/null 2>&1; echo $?)"
+}
+
 function test_rook_render_cluster_nodes_tmpl_yaml() {
     local tmpdir=
     tmpdir="$(mktemp -d)"

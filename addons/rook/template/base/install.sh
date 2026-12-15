@@ -1393,6 +1393,12 @@ function rook_should_fail_install() {
         return 0
     fi
 
+    # Rook 1.21+ requires Kubernetes 1.32+
+    if [ "$rook_version_minor" -ge "21" ] && [ "$KUBERNETES_TARGET_VERSION_MINOR" -lt "32" ]; then
+        logFail "Rook Pre-init: Rook ${ROOK_VERSION} requires Kubernetes 1.32 or later."
+        return 0
+    fi
+
     return 1
 }
 
