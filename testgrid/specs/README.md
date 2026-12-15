@@ -122,10 +122,11 @@ Common reasons for excluding an OS:
 
 ## Spec Substitution for Addons
 
-When addon tests run, `bin/test-addon.sh` performs two substitutions before submitting:
+When addon tests run, `bin/test-addon.sh` performs these substitutions before submitting:
 
 - `__testver__` → the actual addon version
 - `__testdist__` → the S3 URL of the built addon package
+- `__testprevminor__` → the minor before the addon version, e.g. `1.20.x` for `1.21.4`. Use it for upgrade tests that must start from the previous minor. The run fails if the version has no previous minor.
 
 This allows addon templates to reference the version and package under test dynamically.
 

@@ -1,3 +1,9 @@
+# Do not change these parts by hand:
+# - The os-matrix blocks marked GENERATED in every test's preInstallScript.
+#   Edit os-matrix.yaml and run 'make generate-os-matrix' instead.
+# - The __testver__, __testdist__ and __testprevminor__ placeholders.
+#   bin/test-addon.sh fills them in for the Rook version under test. __testprevminor__ is the
+#   minor before it (1.21.4 -> 1.20.x), because Rook upgrades cannot skip minors.
 - name: Rook minimal airgap
   installerSpec:
     kubernetes:
@@ -143,7 +149,7 @@
     kubectl -n default get pvc cephfs-pvc | grep Bound
     kubectl -n default delete pvc cephfs-pvc default-pvc
 
-- name: Upgrade from 1.19.x
+- name: Upgrade from __testprevminor__
   flags: "yes"
   installerSpec:
     kubernetes:
@@ -159,7 +165,7 @@
     ekco:
       version: "latest"
     rook:
-      version: "1.19.x"
+      version: "__testprevminor__"
   upgradeSpec:
     kubernetes:
       version: "1.34.x"

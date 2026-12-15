@@ -29,6 +29,14 @@ function run_testgrid_test() {
   # Substitute
   sed -i "s#__testver__#${version}#g" "$tmpdir/test-spec"
   sed -i "s#__testdist__#${s3_url}#g" "$tmpdir/test-spec"
+  # __testprevminor__ is the minor before the version under test, e.g. 1.21.4 -> 1.20.x
+  if grep -q "__testprevminor__" "$tmpdir/test-spec"; then
+    if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\. ]] || [ "${BASH_REMATCH[2]}" -eq 0 ]; then
+      echo "cannot find the previous minor of $version for __testprevminor__ in $test_spec"
+      exit 1
+    fi
+    sed -i "s#__testprevminor__#${BASH_REMATCH[1]}.$((BASH_REMATCH[2] - 1)).x#g" "$tmpdir/test-spec"
+  fi
 
   # include the following in the ref for uniqueness:
   # - the filename of the test spec
