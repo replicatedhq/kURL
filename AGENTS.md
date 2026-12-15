@@ -182,7 +182,7 @@ Active CI usage is documented in `testgrid/specs/README.md`. Workflows submit ru
 tgrun queue --spec <spec> --os-spec <os-spec> --ref <ref> --api-token <token>
 ```
 
-Add-ons can define their own specs under `addons/<name>/template/testgrid/*.yaml`. During add-on tests, `bin/test-addon.sh` substitutes `__testver__` and `__testdist__` placeholders in the spec templates.
+Add-ons can define their own specs under `addons/<name>/template/testgrid/*.yaml`. During add-on tests, `bin/test-addon.sh` substitutes the `__testver__`, `__testdist__` and `__testprevminor__` placeholders in the spec templates.
 
 #### Testgrid credentials for local runs
 
