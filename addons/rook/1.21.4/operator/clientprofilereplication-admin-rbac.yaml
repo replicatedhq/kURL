@@ -1,0 +1,25 @@
+# Source: rook-ceph/charts/ceph-csi-operator/templates/clientprofilereplication-admin-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ceph-csi-clientprofilereplication-admin-role
+  labels:
+    helm.sh/chart: ceph-csi-operator-1.1.0
+    app.kubernetes.io/name: ceph-csi
+    app.kubernetes.io/instance: replaceme
+    app.kubernetes.io/version: "v1.1.0"
+    app.kubernetes.io/managed-by: Helm
+rules:
+- apiGroups:
+  - csi.ceph.io
+  resources:
+  - clientprofilereplications
+  verbs:
+  - '*'
+- apiGroups:
+  - csi.ceph.io
+  resources:
+  - clientprofilereplications/status
+  verbs:
+  - get
+---
