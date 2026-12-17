@@ -109,12 +109,12 @@ fs.readdir(specDir, (err, files) => {
     }
   });
 
-  // Unlike the other add-ons, where the first entry in versions.js is a
-  // deliberately pinned "latest" (e.g. rook, weave), the kubernetes list is
-  // not ordered (legacy versions come first and the cron workflow inserts new
-  // minors at per-minor marker comments). Sort it newest-first so "latest"
-  // resolves to the highest version. Fail the build on entries that are not
-  // bare semver rather than publishing a list the API would reject.
+  // Unlike the other add-ons, where the first entry in versions.js is
+  // "latest", the kubernetes list is not ordered (legacy versions come first
+  // and the cron workflow inserts new minors at per-minor marker comments).
+  // Sort it newest-first so "latest" resolves to the highest version. Fail the
+  // build on entries that are not bare semver rather than publishing a list
+  // the API would reject.
   const invalidVersions = preferredVersions.kubernetes.filter((v) => semverValid(v) !== v);
   if (invalidVersions.length > 0) {
     console.error("Invalid kubernetes versions in web/src/installers/versions.js: " + invalidVersions.join(", "));
