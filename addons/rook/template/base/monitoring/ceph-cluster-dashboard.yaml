@@ -803,7 +803,7 @@ data:
           "tableColumn": "",
           "targets": [
             {
-              "expr": "count(ceph_osd_in == 0) OR vector(0)",
+              "expr": "count(ceph_osd_in == 0) OR count(ceph_osd_in) * 0",
               "format": "time_series",
               "interval": "$interval",
               "intervalFactor": 1,
