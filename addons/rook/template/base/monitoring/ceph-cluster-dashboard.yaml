@@ -803,7 +803,7 @@ data:
           "tableColumn": "",
           "targets": [
             {
-              "expr": "count(ceph_osd_up) - count(ceph_osd_in)",
+              "expr": "count(ceph_osd_in == 0) OR vector(0)",
               "format": "time_series",
               "interval": "$interval",
               "intervalFactor": 1,
@@ -1267,7 +1267,7 @@ data:
             }
           ],
           "thresholds": "250,300",
-          "title": "Agerage PGs per OSD",
+          "title": "Average PGs per OSD",
           "type": "singlestat",
           "valueFontSize": "80%",
           "valueMaps": [
