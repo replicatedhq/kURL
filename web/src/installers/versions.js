@@ -330,6 +330,7 @@ module.exports.InstallerVersions = {
   ],
   rook: [
     // cron-rook-update
+    "1.21.4",
     "1.20.11",
     "1.19.7",
     "1.18.11",

@@ -1,0 +1,24 @@
+# Source: rook-ceph/charts/ceph-csi-operator/templates/network-policy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ceph-csi-ceph-csi-controller-manager
+  namespace: rook-ceph
+  labels:
+    helm.sh/chart: ceph-csi-operator-1.1.0
+    app.kubernetes.io/name: ceph-csi
+    app.kubernetes.io/instance: replaceme
+    app.kubernetes.io/version: "v1.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  # Deny all ingress — no exposed ports.
+  # Allow open egress for API server access.
+  egress:
+  - {}
+  podSelector:
+    matchLabels:
+      control-plane: ceph-csi-op-controller-manager
+  policyTypes:
+  - Ingress
+  - Egress
+---
