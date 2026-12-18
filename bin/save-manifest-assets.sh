@@ -371,6 +371,55 @@ function try_5_times() {
     done
 }
 
+# SECUREBUILD_APK_REPO, SECUREBUILD_APK_KEY and SECUREBUILD_APK_INSTALL, shared with
+# packages/kubernetes/template/script.sh
+# shellcheck source=bin/securebuild/apk.sh
+. "$(dirname "${BASH_SOURCE[0]}")/securebuild/apk.sh"
+
+# save_apk_asset saves one file ($4) from the newest -rN revision of version $3 of a SecureBuild
+# APK package ($2) as assets/$1. apk checks the index signature against the committed
+# SECUREBUILD_APK_KEY and each package against the index, and fails if the version is missing.
+# A $1 ending in .tar.gz gets the file at the root of a tar.gz, like the upstream release tarballs.
+# Explicit returns: try_5_times calls it in a condition, which turns errexit off in here.
+function save_apk_asset() {
+    local filename="$1" package="$2" version="$3" path="$4"
+    local container="apk-$PACKAGE_NAME-$filename"
+    local file
+    file="$(basename "$path")"
+    local key
+    key="$(cat "$SECUREBUILD_APK_KEY")" || return 1
+    local tmp
+    tmp="$(mktemp -d)" || return 1
+
+    # Install the newest <version>-r<N> of the package into /root-fs in a container (see
+    # bin/securebuild/apk.sh). stdin is /dev/null because the Manifest loop reads stdin.
+    docker rm -f "$container" 2>/dev/null || true
+    local failed=
+    if ! docker run --name "$container" --platform linux/amd64 alpine:3.25 \
+            /bin/sh -c "$SECUREBUILD_APK_INSTALL" sh "$package" "$version" "$SECUREBUILD_APK_REPO" "$key" < /dev/null; then
+        failed=1
+    # -L: copy the file, not a symlink to it
+    elif ! docker cp -L "$container:/root-fs/$path" "$tmp/$file"; then
+        failed=1
+    fi
+    docker rm -f "$container" >/dev/null 2>&1
+    if [ -n "$failed" ]; then
+        echo "failed to get $path from SecureBuild APK $package $version"
+        rm -rf "$tmp"
+        return 1
+    fi
+
+    local rc=0
+    if [[ "$filename" == *.tar.gz ]]; then
+        # owned by root: the hosts extract it as root into /usr/bin, which keeps the owner
+        tar --owner=0 --group=0 --numeric-owner -C "$tmp" -czf "$OUT_DIR/assets/$filename" "$file" || rc=1
+    else
+        cp "$tmp/$file" "$OUT_DIR/assets/$filename" || rc=1
+    fi
+    rm -rf "$tmp"
+    return "$rc"
+}
+
 pkgs_rhel7=()
 pkgs_rhel8=()
 pkgs_rhel9=()
@@ -421,6 +470,20 @@ while read -r line || [ -n "$line" ]; do
                 fi
                 cp "$asset" "$OUT_DIR/assets/$filename"
             fi
+            ;;
+
+        apk)
+            # apk <asset filename> <SecureBuild package> <version> <path in the package>
+            mkdir -p "$OUT_DIR/assets"
+            filename=$(echo "$line" | awk '{ print $2 }')
+            package=$(echo "$line" | awk '{ print $3 }')
+            version=$(echo "$line" | awk '{ print $4 }')
+            path=$(echo "$line" | awk '{ print $5 }')
+            if [ -z "$path" ]; then
+                echo "invalid apk line, want 'apk <filename> <package> <version> <path>': $line"
+                exit 1
+            fi
+            try_5_times save_apk_asset "$filename" "$package" "$version" "$path"
             ;;
 
         apt)
