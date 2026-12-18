@@ -293,11 +293,16 @@ EOF
 testPatchSpecAgainstRealDeploySpecOnlyTouchesIntendedEntries() {
     # Run against a copy of the actual committed testgrid/specs/deploy.yaml,
     # not just synthetic fixtures (review ku-fxzd LOW-7). As of this writing
-    # that file has 7 entries: 2 historical pins (real installerVersion,
-    # explicit https://kurl.sh installerApiEndpoint, no installerApiEndpoint
-    # field at all) and 1 airgap entry with two RC placeholders (installerSpec
-    # and upgradeSpec) sharing one "- name:" block and no installerApiEndpoint
-    # field (review ku-fxzd LOW-5's real two-shape fixture).
+    # that file has 9 entries: 2 historical pins (real installerVersion,
+    # explicit https://kurl.sh installerApiEndpoint) and 3 entries with RC
+    # placeholders and no installerApiEndpoint field:
+    #   - "Upgrade from k8s 1.31 to latest - Airgap": two placeholders
+    #     (installerSpec and upgradeSpec) sharing one "- name:" block
+    #     (review ku-fxzd LOW-5's real two-shape fixture)
+    #   - "k8s_1374_fresh_install": one placeholder (installerSpec)
+    #   - "Upgrade from k8s 1.36.5 to 1.37.4": two placeholders
+    #     (installerSpec and upgradeSpec)
+    # That is 5 placeholders in 3 entries, so 3 inserted endpoints.
     if [ ! -f testgrid/specs/deploy.yaml ]; then
         startSkipping
         return
@@ -317,11 +322,12 @@ testPatchSpecAgainstRealDeploySpecOnlyTouchesIntendedEntries() {
     assertEquals "patching must not add or remove entries" \
         "${before_entries}" "$(grep -c '^- name:' "${spec}")"
 
-    # Only the airgap entry's two placeholders were rewritten, and it gained
-    # exactly one inserted installerApiEndpoint (not one per placeholder).
-    assertEquals "2" "$(grep -c 'installerVersion: "v2026.10.01-0-rc-pr6171-a25c664"' "${spec}")"
+    # Only the 5 placeholders were rewritten, and each of the 3 placeholder
+    # entries gained exactly one inserted installerApiEndpoint (not one per
+    # placeholder).
+    assertEquals "5" "$(grep -c 'installerVersion: "v2026.10.01-0-rc-pr6171-a25c664"' "${spec}")"
     assertEquals "0" "$(grep -c 'installerVersion: ""' "${spec}")"
-    assertEquals "1" "$(grep -c '^  installerApiEndpoint: https://staging.kurl.sh$' "${spec}")"
+    assertEquals "3" "$(grep -c '^  installerApiEndpoint: https://staging.kurl.sh$' "${spec}")"
 
     # The 2 historical-pin entries are completely untouched.
     assertEquals "2" "$(grep -c '^  installerApiEndpoint: https://kurl\.sh$' "${spec}")"
@@ -330,15 +336,16 @@ testPatchSpecAgainstRealDeploySpecOnlyTouchesIntendedEntries() {
     # Structural sanity without a YAML parser (the docker-test-shell
     # containers this suite runs in -- rhel-7/8/9, ubuntu-20.04/22.04 -- have
     # no interpreter installed in common, so there's nothing to parse with):
-    # exactly one line was added (the single inserted installerApiEndpoint),
-    # and the total installerApiEndpoint count grew by exactly that one --
-    # proving no duplicate key or stray/lost line, which is the corruption
-    # shape a miscomputed array index (review LOW-6) or a hardcoded indent
-    # match (review LOW-9) could actually produce against this file.
-    assertEquals "patching must add exactly one line" \
-        "$((before_lines + 1))" "$(wc -l < "${spec}" | tr -d '[:space:]')"
-    assertEquals "installerApiEndpoint count must grow by exactly one" \
-        "$((before_endpoints + 1))" "$(grep -c 'installerApiEndpoint:' "${spec}")"
+    # exactly three lines were added (one inserted installerApiEndpoint per
+    # placeholder entry), and the total installerApiEndpoint count grew by
+    # exactly those three -- proving no duplicate key or stray/lost line,
+    # which is the corruption shape a miscomputed array index (review LOW-6)
+    # or a hardcoded indent match (review LOW-9) could actually produce
+    # against this file.
+    assertEquals "patching must add exactly three lines" \
+        "$((before_lines + 3))" "$(wc -l < "${spec}" | tr -d '[:space:]')"
+    assertEquals "installerApiEndpoint count must grow by exactly three" \
+        "$((before_endpoints + 3))" "$(grep -c 'installerApiEndpoint:' "${spec}")"
 
     rm -f "${spec}"
 }
