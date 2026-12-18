@@ -371,10 +371,13 @@ function try_5_times() {
     done
 }
 
+# SecureBuild's APK signing key, committed so that apk.cve0.io cannot swap it. Its sha256 matches the
+# key in the /etc/apk/keys of the SecureBuild images (for example docker.io/kurlsh/kube-apiserver).
+SECUREBUILD_APK_KEY="$(dirname "${BASH_SOURCE[0]}")/securebuild/cve0-signing.rsa.pub"
+
 # save_apk_asset saves one file ($4) from the newest -rN revision of version $3 of a SecureBuild
-# APK package ($2) as assets/$1. apk checks the index signature against SecureBuild's published
-# key (the same keyring URL the other repos' apko and melange configs use) and each package against
-# the index, and fails if the version is missing.
+# APK package ($2) as assets/$1. apk checks the index signature against the committed
+# SECUREBUILD_APK_KEY and each package against the index, and fails if the version is missing.
 # A $1 ending in .tar.gz gets the file at the root of a tar.gz, like the upstream release tarballs.
 # Explicit returns: try_5_times calls it in a condition, which turns errexit off in here.
 function save_apk_asset() {
@@ -382,23 +385,26 @@ function save_apk_asset() {
     local container="apk-$PACKAGE_NAME-$filename"
     local file
     file="$(basename "$path")"
+    local key
+    key="$(cat "$SECUREBUILD_APK_KEY")" || return 1
     local tmp
     tmp="$(mktemp -d)" || return 1
 
     # Install "<package>~<version>" (the newest -rN of that version) into /root-fs in a container.
-    # The package and version are passed as $1 and $2 of the inner script, not pasted into it.
+    # The package, version and key are passed as $1, $2 and $3 of the inner script, not pasted into
+    # it. The key file name must stay cve0-signing.rsa.pub: the index signature names it.
     # stdin is /dev/null because the Manifest loop reads stdin.
     local install_script='
         set -e
         mkdir -p /keys /root-fs
-        wget -q -O /keys/cve0-signing.rsa.pub https://apk.cve0.io/key/cve0-signing.rsa.pub
+        printf "%s\n" "$3" > /keys/cve0-signing.rsa.pub
         apk add --root /root-fs --initdb --no-scripts --no-cache --arch x86_64 \
             --repositories-file /dev/null --repository https://apk.cve0.io --keys-dir /keys \
             "$1~$2"'
     docker rm -f "$container" 2>/dev/null || true
     local failed=
     if ! docker run --name "$container" --platform linux/amd64 alpine:3.25 \
-            /bin/sh -c "$install_script" sh "$package" "$version" < /dev/null; then
+            /bin/sh -c "$install_script" sh "$package" "$version" "$key" < /dev/null; then
         failed=1
     # -L: copy the file, not a symlink to it
     elif ! docker cp -L "$container:/root-fs/$path" "$tmp/$file"; then

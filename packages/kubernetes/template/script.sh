@@ -118,6 +118,9 @@ SECUREBUILD_APK_REPO="https://apk.cve0.io"
 # generate_version_directory's status when SecureBuild has not built the version yet. Not 1 or 2,
 # which any failing command can return.
 SECUREBUILD_MISSING_RC=10
+# SecureBuild's APK signing key, committed (see bin/save-manifest-assets.sh). An absolute path,
+# because main changes directory.
+SECUREBUILD_APK_KEY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../bin/securebuild" && pwd)/cve0-signing.rsa.pub"
 
 # download_securebuild_apkindex writes the x86_64 APKINDEX of the SecureBuild APK repository to a
 # file ($1). It is only used to pick versions: the build checks the index signature when it
@@ -155,20 +158,22 @@ function apkindex_versions() {
 
 # securebuild_kubeadm_images prints "kubeadm config images list" for a version ($2) of the SecureBuild
 # kubeadm APK package ($1), the kubeadm the hosts run. It runs in a container: apk checks the index
-# signature with SecureBuild's published key, and kubeadm sees none of this runner's environment.
+# signature with the committed key, and kubeadm sees none of this runner's environment.
 function securebuild_kubeadm_images() {
     local package="$1" version="$2"
-    # the package, version and repository are $1 to $3 of the inner script, not pasted into it
+    local key=
+    key="$(cat "$SECUREBUILD_APK_KEY")" || return 1
+    # the package, version, repository and key are $1 to $4 of the inner script, not pasted into it
     # shellcheck disable=SC2016 # expanded by the inner sh
     local list_script='
         set -e
         mkdir -p /keys /root-fs
-        wget -q -O /keys/cve0-signing.rsa.pub "$3/key/cve0-signing.rsa.pub"
+        printf "%s\n" "$4" > /keys/cve0-signing.rsa.pub
         apk add --quiet --root /root-fs --initdb --no-scripts --no-cache --arch x86_64 \
             --repositories-file /dev/null --repository "$3" --keys-dir /keys "$1~$2" >&2
         /root-fs/usr/bin/kubeadm config images list --kubernetes-version="$2"'
     docker run --rm --platform linux/amd64 alpine:3.25 \
-        /bin/sh -c "$list_script" sh "$package" "$version" "$SECUREBUILD_APK_REPO" < /dev/null
+        /bin/sh -c "$list_script" sh "$package" "$version" "$SECUREBUILD_APK_REPO" "$key" < /dev/null
 }
 
 # sha256_of prints the sha256 hex digest of a file

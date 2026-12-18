@@ -56,7 +56,8 @@ which does not belong in this PR) generates:
 
 The kubeadm and crictl that kURL installs on hosts come from SecureBuild APKs: the Manifest gets `apk`
 lines, and the build (`bin/save-manifest-assets.sh`) installs the newest `-rN` revision with the index
-signature checked against `https://apk.cve0.io/key/cve0-signing.rsa.pub`. The image list comes from the SecureBuild kubeadm, run in a
+signature checked against the committed key `bin/securebuild/cve0-signing.rsa.pub` (not downloaded from
+apk.cve0.io, so that host cannot swap it). The image list comes from the SecureBuild kubeadm, run in a
 container. The upstream kubeadm must list the same images, or `script.sh` fails. `script.sh` runs the
 upstream kubeadm with an empty environment (only `PATH`, and `HOME` set to a temp dir),
 checks the downloaded kubeadm against the published `kubeadm.sha256` before running it (this catches
