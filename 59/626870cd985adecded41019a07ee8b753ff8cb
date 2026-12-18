@@ -1,0 +1,22 @@
+go.mod
+  s_1761df41d79535::t_c537aca2deb089 27
+  s_1761df41d79535::t_c8eecc7e1827cb 258
+go.sum
+  s_1761df41d79535::t_56529417214696 1120-1121,1130-1131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "59626870cd985adecded41019a07ee8b753ff8cb",
+  "prompts": {},
+  "sessions": {
+    "s_1761df41d79535": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28a0b-ac9d-7712-9b8e-0aebc0de5a89",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Noah Campbell <noah.edward.campbell@gmail.com>"
+    }
+  }
+}
