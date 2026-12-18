@@ -388,6 +388,8 @@
   installerSpec:
     kubernetes:
       version: "1.37.4"
+    kurl:
+      installerVersion: ""
     containerd:
       version: latest
     flannel:
@@ -404,6 +406,8 @@
   installerSpec:
     kubernetes:
       version: "1.36.5"
+    kurl:
+      installerVersion: ""
     containerd:
       version: latest
     flannel:
@@ -411,6 +415,8 @@
   upgradeSpec:
     kubernetes:
       version: "1.37.4"
+    kurl:
+      installerVersion: ""
     containerd:
       version: latest
     flannel:
