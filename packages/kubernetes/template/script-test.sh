@@ -493,7 +493,21 @@ function test_download_securebuild_apkindex_reports_failures() {
         stub_curl_for_apkindex
         download_securebuild_apkindex "$TEST_DIR/out" 2>&1 && echo "rc=0" || echo "rc=$?"
     )"
+    assertContains "$result" "failed to extract APKINDEX from https://apk.cve0.io/x86_64/APKINDEX.tar.gz (tar exit"
+    assertContains "$result" "gzip"
+    assertEquals "rc=1" "${result##*$'\n'}"
+
+    # a valid archive with an empty APKINDEX
+    mkdir -p "$TEST_DIR/empty"
+    : > "$TEST_DIR/empty/APKINDEX"
+    tar -C "$TEST_DIR/empty" -czf "$TEST_DIR/empty.tar.gz" APKINDEX
+    result="$(
+        FAKE_APKINDEX_TGZ="$TEST_DIR/empty.tar.gz"
+        stub_curl_for_apkindex
+        download_securebuild_apkindex "$TEST_DIR/out" 2>&1 && echo "rc=0" || echo "rc=$?"
+    )"
     assertContains "$result" "no APKINDEX in https://apk.cve0.io/x86_64/APKINDEX.tar.gz"
+    assertNotContains "$result" "failed to extract"
     assertEquals "rc=1" "${result##*$'\n'}"
 }
 

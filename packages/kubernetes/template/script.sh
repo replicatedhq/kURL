@@ -134,7 +134,17 @@ function download_securebuild_apkindex() {
         echo "ERROR: failed to download the SecureBuild APK index from ${url} (curl exit $rc)" >&2
         return 1
     fi
-    if ! tar -xzOf "$dest.tar.gz" APKINDEX > "$dest" 2>/dev/null || [ ! -s "$dest" ]; then
+    local tar_err=
+    tar_err="$(mktemp)"
+    tar -xzOf "$dest.tar.gz" APKINDEX > "$dest" 2>"$tar_err" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "ERROR: failed to extract APKINDEX from ${url} (tar exit $rc):" >&2
+        tail -n 20 "$tar_err" >&2
+        rm -f "$tar_err"
+        return 1
+    fi
+    rm -f "$tar_err"
+    if [ ! -s "$dest" ]; then
         echo "ERROR: no APKINDEX in ${url}" >&2
         return 1
     fi
