@@ -16,10 +16,11 @@ jobs:
       id: update
       working-directory: ./packages/kubernetes/template
       run: ./script.sh
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Create Pull Request # creates a PR if there are differences
+      # also when the update step failed only because SecureBuild has not built a version yet: it
+      # writes complete=true once the other versions are generated
+      if: ${{ !cancelled() && steps.update.outputs.complete == 'true' }}
       uses: peter-evans/create-pull-request@v8.1.3
       id: cpr
       with:
@@ -45,6 +46,7 @@ jobs:
           - [ ] kURL-api compatibility rule: (link the kURL-api PR, or write NONE). Needed when this version cannot be installed with some Kubernetes or add-on versions, for example when an install script `bail`s on the combination. See `Installer.addonKubernetesRules` in kURL-api `src/installers/index.ts`.
 
     - name: Check outputs
+      if: ${{ !cancelled() && steps.update.outputs.complete == 'true' }}
       run: |
         echo "Pull Request Number - ${{ steps.cpr.outputs.pull-request-number }}"
         echo "Pull Request URL - ${{ steps.cpr.outputs.pull-request-url }}"

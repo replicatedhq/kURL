@@ -272,74 +272,6 @@ function stub_curl_for_download() {
     }
 }
 
-function test_github_curl_omits_authorization_header_without_token() {
-    local out=
-    out="$(
-        unset GITHUB_TOKEN
-        function curl() { echo "ARGV: $*"; echo "STDIN: $(cat)"; }
-        github_curl https://api.github.com/repos/kubernetes-sigs/cri-tools/releases
-    )"
-    assertNotContains "$out" "Authorization"
-    assertContains "$out" "https://api.github.com/repos/kubernetes-sigs/cri-tools/releases"
-    assertContains "$out" "-fsS"
-    assertContains "$out" "--connect-timeout 10 --max-time 60"
-    assertNotContains "$out" "-L"
-
-    out="$(
-        export GITHUB_TOKEN=""
-        function curl() { echo "ARGV: $*"; echo "STDIN: $(cat)"; }
-        github_curl https://api.github.com/x
-    )"
-    assertNotContains "$out" "Authorization"
-}
-
-function test_github_curl_sends_authorization_header_on_stdin_with_token() {
-    local out=
-    out="$(
-        export GITHUB_TOKEN="abc123"
-        function curl() { echo "ARGV: $*"; echo "STDIN: $(cat)"; }
-        github_curl https://api.github.com/x
-    )"
-    assertContains "$out" "STDIN: Authorization: token abc123"
-    assertNotContains "token must not be in argv" "$(echo "$out" | grep '^ARGV:')" "abc123"
-    assertContains "$out" "-H @-"
-    assertContains "$out" "--connect-timeout 10 --max-time 60"
-    assertNotContains "$out" "-L"
-}
-
-function test_github_curl_fails_with_clear_error_after_one_retry() {
-    local result=
-    result="$(
-        unset GITHUB_TOKEN
-        export KURL_GITHUB_RETRY_DELAY=0
-        function curl() { echo "attempt" >> "$TEST_DIR/attempts"; echo "partial-body"; return 22; }
-        github_curl https://api.github.com/x 2>&1 && echo "rc=0" || echo "rc=$?"
-    )"
-    assertContains "$result" "rc=22"
-    assertNotContains "failed attempts must not print their body" "$result" "partial-body"
-    assertContains "$result" "retrying"
-    assertContains "$result" "rate limiting"
-    assertEquals "2" "$(grep -c attempt "$TEST_DIR/attempts")"
-}
-
-# the failed first attempt prints "partial"; only the second attempt's body may come out
-function test_github_curl_retry_resends_header_and_succeeds() {
-    local result=
-    result="$(
-        export GITHUB_TOKEN="abc123"
-        export KURL_GITHUB_RETRY_DELAY=0
-        function curl() {
-            echo "STDIN: $(cat)" >> "$TEST_DIR/attempts"
-            if [ "$(grep -c STDIN "$TEST_DIR/attempts")" -lt 2 ]; then echo "partial"; return 22; fi
-            echo "body"
-        }
-        github_curl https://api.github.com/x 2>/dev/null && echo "rc=0" || echo "rc=$?"
-    )"
-    assertEquals "body
-rc=0" "$result"
-    assertEquals "2" "$(grep -c 'STDIN: Authorization: token abc123' "$TEST_DIR/attempts")"
-}
-
 function test_download_kubeadm_accepts_matching_checksum() {
     printf 'fake-kubeadm' > "$TEST_DIR/expected"
     local result=
@@ -398,10 +330,15 @@ function test_download_kubeadm_reports_checksum_fetch_failure() {
     assertEquals "unverified kubeadm should be removed" "1" "$exists"
 }
 
-# stub_generate_deps replaces the network calls of generate_version_directory. The fake kubeadm
-# prints $FAKE_IMAGES and fails if it can see GITHUB_TOKEN or AWS_SECRET_ACCESS_KEY. Both FAKE_
-# variables are baked in when the stub is written (kubeadm runs with an empty environment).
+# stub_generate_deps replaces the network calls of generate_version_directory. The fake upstream
+# kubeadm prints $FAKE_IMAGES and fails if it can see GITHUB_TOKEN or AWS_SECRET_ACCESS_KEY. Both FAKE_
+# variables are baked in when the stub is written (kubeadm runs with an empty environment). The
+# SecureBuild kubeadm prints $FAKE_SB_IMAGES (default $FAKE_IMAGES), or fails when $FAKE_SB_FAIL is set.
 function stub_generate_deps() {
+    function securebuild_kubeadm_images() {
+        [ -z "${FAKE_SB_FAIL:-}" ] || return 4
+        printf '%b' "${FAKE_SB_IMAGES-$FAKE_IMAGES}"
+    }
     function download_kubeadm() {
         cat > "$2/kubeadm" <<EOF
 #!/bin/bash
@@ -411,10 +348,14 @@ printf '%b' "$FAKE_IMAGES"
 EOF
         chmod +x "$2/kubeadm"
     }
-    function github_curl() {
-        printf '%s\n' '  "tag_name": "v1.38.1",' '  "tag_name": "v1.37.0",'
+    function download_securebuild_apkindex() {
+        printf '%b' "${FAKE_APKINDEX-$DEFAULT_APKINDEX}" > "$1"
     }
 }
+
+# an APKINDEX with SecureBuild kubeadm 1.38.0 (two revisions) and cri-tools 1.38.0 and 1.38.1, plus
+# packages whose names start the same (kubeadm-1.3, cri-tools-1.38-extra) that must be ignored
+DEFAULT_APKINDEX='C:Q1a=\nP:kubeadm-1.38\nV:1.38.0-r0\n\nP:kubeadm-1.38\nV:1.38.0-r1\n\nP:kubeadm-1.3\nV:1.3.9-r0\n\nP:cri-tools-1.38\nV:1.38.0-r0\n\nP:cri-tools-1.38\nV:1.38.1-r2\n\nP:cri-tools-1.38-extra\nV:1.38.9-r0\n'
 
 function test_generate_version_directory_writes_manifest() {
     local result=
@@ -430,8 +371,9 @@ function test_generate_version_directory_writes_manifest() {
     local manifest="$TEST_DIR/1.38.0/Manifest"
     assertEquals "1" "$(grep -c '^image kube-apiserver registry.k8s.io/kube-apiserver:v1.38.0$' "$manifest")"
     assertEquals "1" "$(grep -c '^image coredns registry.k8s.io/coredns/coredns:v1.14.6$' "$manifest")"
-    assertEquals "1" "$(grep -c '^asset kubeadm https://dl.k8s.io/v1.38.0/bin/linux/amd64/kubeadm$' "$manifest")"
-    assertEquals "1" "$(grep -c 'cri-tools/releases/download/v1.38.1/crictl-v1.38.1-linux-amd64.tar.gz$' "$manifest")"
+    assertEquals "1" "$(grep -c '^apk kubeadm kubeadm-1.38 1.38.0 usr/bin/kubeadm$' "$manifest")"
+    assertEquals "1" "$(grep -c '^apk crictl-linux-amd64.tar.gz cri-tools-1.38 1.38.1 usr/bin/crictl$' "$manifest")"
+    assertEquals "no upstream kubeadm or crictl" "0" "$(grep -c '^asset \(kubeadm\|crictl\)' "$manifest")"
     assertEquals "1" "$(grep -c '^asset kustomize-v5.4.3.tar.gz ' "$manifest")"
     assertEquals "no kubeadm left behind" "" "$(find "$TEST_DIR" -name kubeadm)"
     assertEquals "no staged Manifest left behind" "" "$(find "$TEST_DIR/1.38.0" -name '.Manifest.*')"
@@ -476,10 +418,10 @@ function test_generate_version_directory_leaves_securebuild_overrides_on_failure
         must_cd "$TEST_DIR/template" || return 1
         FAKE_IMAGES='registry.k8s.io/kube-apiserver:v1.38.0\n'
         stub_generate_deps
-        function github_curl() { return 22; }
+        FAKE_APKINDEX=''
         generate_version_directory 1.38.0 2>&1 && echo "rc=0" || echo "rc=$?"
     )"
-    assertEquals "rc=1" "${result##*$'\n'}"
+    assertEquals "rc=$SECUREBUILD_MISSING_RC" "${result##*$'\n'}"
     assertEquals "old" "$(cat "$TEST_DIR/1.38.0/image-overrides")"
     local exists=
     [ -e "$TEST_DIR/1.38.0/kubeadm-image-overrides" ] && exists=0 || exists=1
@@ -506,32 +448,80 @@ function test_install_files_keeps_destination_when_source_is_missing() {
     assertEquals "no staged file left behind" "" "$(find "$TEST_DIR" -name '.dest.*')"
 }
 
-function test_generate_version_directory_reports_cri_tools_fetch_failure() {
+# stub_curl_for_apkindex makes curl write $FAKE_APKINDEX_TGZ to its -o file, or fail when it is empty
+function stub_curl_for_apkindex() {
+    function curl() {
+        local out=
+        while [ $# -gt 0 ]; do
+            case "$1" in
+                -o) out="$2"; shift 2 ;;
+                *) shift ;;
+            esac
+        done
+        [ -n "${FAKE_APKINDEX_TGZ:-}" ] || return 22
+        cp "$FAKE_APKINDEX_TGZ" "$out"
+    }
+}
+
+function test_download_securebuild_apkindex_extracts_the_index() {
+    mkdir -p "$TEST_DIR/idx"
+    printf 'P:kubeadm-1.38\nV:1.38.0-r0\n' > "$TEST_DIR/idx/APKINDEX"
+    tar -C "$TEST_DIR/idx" -czf "$TEST_DIR/APKINDEX.tar.gz" APKINDEX
     local result=
     result="$(
-        must_cd "$TEST_DIR/template" || return 1
-        FAKE_IMAGES='registry.k8s.io/kube-apiserver:v1.38.0\n'
-        stub_generate_deps
-        function github_curl() { return 22; }
-        generate_version_directory 1.38.0 2>&1 && echo "rc=0" || echo "rc=$?"
+        FAKE_APKINDEX_TGZ="$TEST_DIR/APKINDEX.tar.gz"
+        stub_curl_for_apkindex
+        download_securebuild_apkindex "$TEST_DIR/out" 2>&1 && echo "rc=0" || echo "rc=$?"
     )"
-    assertContains "$result" "failed to fetch cri-tools releases for Kubernetes 1.38.0"
+    assertEquals "rc=0" "$result"
+    assertEquals "1.38.0" "$(apkindex_versions "$TEST_DIR/out" kubeadm-1.38)"
+}
+
+function test_download_securebuild_apkindex_reports_failures() {
+    local result=
+    result="$(
+        FAKE_APKINDEX_TGZ=""
+        stub_curl_for_apkindex
+        download_securebuild_apkindex "$TEST_DIR/out" 2>&1 && echo "rc=0" || echo "rc=$?"
+    )"
+    assertContains "$result" "failed to download the SecureBuild APK index from https://apk.cve0.io/x86_64/APKINDEX.tar.gz (curl exit 22)"
+    assertEquals "rc=1" "${result##*$'\n'}"
+
+    echo "not a tarball" > "$TEST_DIR/bad.tar.gz"
+    result="$(
+        FAKE_APKINDEX_TGZ="$TEST_DIR/bad.tar.gz"
+        stub_curl_for_apkindex
+        download_securebuild_apkindex "$TEST_DIR/out" 2>&1 && echo "rc=0" || echo "rc=$?"
+    )"
+    assertContains "$result" "no APKINDEX in https://apk.cve0.io/x86_64/APKINDEX.tar.gz"
     assertEquals "rc=1" "${result##*$'\n'}"
 }
 
-function test_generate_version_directory_reports_releases_without_tag_name() {
+function test_generate_version_directory_fails_without_securebuild_kubeadm_version() {
+    local result=
+    result="$(
+        must_cd "$TEST_DIR/template" || return 1
+        FAKE_IMAGES='registry.k8s.io/kube-apiserver:v1.38.1\n'
+        stub_generate_deps
+        # called like main calls it
+        generate_version_directory 1.38.1 2>&1 && echo "rc=0" || echo "rc=$?"
+    )"
+    assertContains "$result" "SecureBuild has no kubeadm 1.38.1 (APK kubeadm-1.38 in https://apk.cve0.io)"
+    assertEquals "rc=$SECUREBUILD_MISSING_RC" "${result##*$'\n'}"
+    assertFalse "no Manifest" "[ -e '$TEST_DIR/1.38.1/Manifest' ]"
+}
+
+function test_generate_version_directory_fails_without_securebuild_cri_tools() {
     local result=
     result="$(
         must_cd "$TEST_DIR/template" || return 1
         FAKE_IMAGES='registry.k8s.io/kube-apiserver:v1.38.0\n'
+        FAKE_APKINDEX='P:kubeadm-1.38\nV:1.38.0-r0\n\nP:cri-tools-1.37\nV:1.37.0-r0\n'
         stub_generate_deps
-        function github_curl() { echo '[]'; }
-        # errexit on, as in the cron: a failing grep in a pipeline must not end the run silently
-        ( set -e; generate_version_directory 1.38.0 ) 2>&1
-        echo "rc=$?"
+        generate_version_directory 1.38.0 2>&1 && echo "rc=0" || echo "rc=$?"
     )"
-    assertContains "$result" "could not determine a cri-tools version for Kubernetes 1.38.0"
-    assertEquals "rc=1" "${result##*$'\n'}"
+    assertContains "$result" "SecureBuild has no cri-tools for Kubernetes 1.38.0 (APK cri-tools-1.38 in https://apk.cve0.io)"
+    assertEquals "rc=$SECUREBUILD_MISSING_RC" "${result##*$'\n'}"
 }
 
 function test_generate_version_directory_keeps_old_manifest_on_kubeadm_failure() {
@@ -564,6 +554,37 @@ function test_generate_version_directory_fails_without_images() {
     local exists=
     [ -e "$TEST_DIR/1.38.0/Manifest" ] && exists=0 || exists=1
     assertEquals "no Manifest should be written" "1" "$exists"
+}
+
+function test_generate_version_directory_fails_when_securebuild_images_differ() {
+    local result=
+    result="$(
+        must_cd "$TEST_DIR/template" || return 1
+        FAKE_IMAGES='registry.k8s.io/coredns/coredns:v1.14.6\n'
+        FAKE_SB_IMAGES='registry.k8s.io/coredns/coredns:v1.14.7\n'
+        stub_generate_deps
+        generate_version_directory 1.38.0 2>&1 && echo "rc=0" || echo "rc=$?"
+    )"
+    assertContains "$result" "the SecureBuild and upstream kubeadm 1.38.0 list different images"
+    assertContains "$result" "upstream:
+registry.k8s.io/coredns/coredns:v1.14.6
+SecureBuild:
+registry.k8s.io/coredns/coredns:v1.14.7"
+    assertEquals "rc=1" "${result##*$'\n'}"
+    assertFalse "no Manifest" "[ -e '$TEST_DIR/1.38.0/Manifest' ]"
+}
+
+function test_generate_version_directory_fails_when_securebuild_kubeadm_fails() {
+    local result=
+    result="$(
+        must_cd "$TEST_DIR/template" || return 1
+        FAKE_IMAGES='registry.k8s.io/kube-apiserver:v1.38.0\n'
+        FAKE_SB_FAIL=1
+        stub_generate_deps
+        generate_version_directory 1.38.0 2>&1 && echo "rc=0" || echo "rc=$?"
+    )"
+    assertContains "$result" "SecureBuild kubeadm config images list failed for 1.38.0 (exit 4)"
+    assertEquals "rc=1" "${result##*$'\n'}"
 }
 
 function test_generate_conformance_package_writes_manifest() {
@@ -609,8 +630,12 @@ function test_generate_conformance_package_reports_docker_run_failure() {
 
 # stub_docker_for_find stands in for docker in find_available_versions: build records the image tag
 # in $TEST_DIR/built, run lists kubelet 1.<minor>.1 and 1.<minor>.2 for the k8s1<minor> image argument;
-# run fails for the image named in FAIL_RUN and lists nothing for the one in EMPTY_RUN
+# run fails for the image named in FAIL_RUN and lists nothing for the one in EMPTY_RUN.
+# The SecureBuild index is $FAKE_FIND_APKINDEX, by default kubeadm 1.<minor>.2 for minors 36 to 38.
 function stub_docker_for_find() {
+    function download_securebuild_apkindex() {
+        printf '%b' "${FAKE_FIND_APKINDEX-P:kubeadm-1.36\nV:1.36.2-r0\n\nP:kubeadm-1.37\nV:1.37.2-r0\n\nP:kubeadm-1.38\nV:1.38.2-r0\n}" > "$1"
+    }
     function docker() {
         case "$1" in
             build) cat > /dev/null; echo "$3" >> "$TEST_DIR/built"; [ "$3" != "${FAIL_BUILD:-}" ] ;;
@@ -641,6 +666,41 @@ function test_find_available_versions_skips_minor_not_in_versions_js() {
     assertEquals "1.37.2 1.36.2" "$result"
     assertEquals "k8s137 k8s136" "$(xargs < "$TEST_DIR/built")"
     assertContains "$(cat "$TEST_DIR/stdout")" "Kubernetes 1.38 is not listed in versions.js yet, skipping"
+}
+
+# SecureBuild is behind upstream for 1.37: the newest patch it has is picked, not skipped
+function test_find_available_versions_picks_newest_patch_securebuild_has() {
+    touch "$TEST_DIR/template/Dockerfile.136" "$TEST_DIR/template/Dockerfile.137"
+    write_versions_js_fixture "$TEST_DIR/versions.js"
+
+    local result=
+    result="$(
+        must_cd "$TEST_DIR/template" || return 1
+        stub_docker_for_find
+        FAKE_FIND_APKINDEX='P:kubeadm-1.36\nV:1.36.2-r0\n\nP:kubeadm-1.37\nV:1.37.1-r3\n'
+        VERSIONS=()
+        KURL_VERSIONS_JS="$TEST_DIR/versions.js" find_available_versions > "$TEST_DIR/stdout"
+        echo "${VERSIONS[*]}"
+    )"
+    assertEquals "1.37.1 1.36.2" "$result"
+    assertContains "$(cat "$TEST_DIR/stdout")" "SecureBuild has no kubeadm 1.37.2 yet, using 1.37.1 for Kubernetes 1.37"
+}
+
+# SecureBuild has no upstream patch of 1.37: the newest upstream one is kept, for main to report
+function test_find_available_versions_keeps_newest_patch_when_securebuild_has_none() {
+    touch "$TEST_DIR/template/Dockerfile.137"
+    write_versions_js_fixture "$TEST_DIR/versions.js"
+
+    local result=
+    result="$(
+        must_cd "$TEST_DIR/template" || return 1
+        stub_docker_for_find
+        FAKE_FIND_APKINDEX='P:kubeadm-1.37\nV:1.37.0-r0\n'
+        VERSIONS=()
+        KURL_VERSIONS_JS="$TEST_DIR/versions.js" find_available_versions > /dev/null
+        echo "${VERSIONS[*]}"
+    )"
+    assertEquals "1.37.2" "$result"
 }
 
 function test_find_available_versions_fails_when_a_listed_minor_build_fails() {
@@ -753,6 +813,35 @@ function test_main_works_without_github_output_from_any_cwd() {
     )"
     assertEquals "$TEST_DIR/template" "$result"
     assertEquals '"1.37.2",' "$(line_after_marker 'cron-kubernetes-update-137' "$TEST_DIR/versions.js")"
+}
+
+# a version SecureBuild has not built is skipped: the others are generated and listed, the run fails
+function test_main_skips_version_missing_from_securebuild_and_fails_at_the_end() {
+    touch "$TEST_DIR/template/Dockerfile.137" "$TEST_DIR/template/Dockerfile.138"
+    write_versions_js_fixture "$TEST_DIR/versions.js"
+    sed -i "/cron-kubernetes-update-137/i\\    // cron-kubernetes-update-138" "$TEST_DIR/versions.js"
+
+    local result=
+    result="$(
+        export GITHUB_OUTPUT="$TEST_DIR/output"
+        function generate_version_directory() {
+            if [ "$1" = "1.38.1" ]; then
+                return "$SECUREBUILD_MISSING_RC"
+            fi
+            touch "$TEST_DIR/generated-$1"
+        }
+        function generate_conformance_package() { :; }
+        function generate_step_versions() { :; }
+        KURL_TEMPLATE_DIR="$TEST_DIR/template" KURL_VERSIONS_JS="$TEST_DIR/versions.js" main 1.38.1 1.37.2 2>&1 \
+            && echo "rc=0" || echo "rc=$?"
+    )"
+    assertContains "$result" "SecureBuild has no kubeadm or cri-tools for Kubernetes 1.38.1, skipped"
+    assertEquals "rc=1" "${result##*$'\n'}"
+    assertTrue "1.37.2 generated" "[ -e '$TEST_DIR/generated-1.37.2' ]"
+    assertEquals '"1.37.2",' "$(line_after_marker 'cron-kubernetes-update-137' "$TEST_DIR/versions.js")"
+    assertNotContains "$(cat "$TEST_DIR/versions.js")" '"1.38.1"'
+    assertContains "$(cat "$TEST_DIR/output")" "kubernetes_version=1.37.2"
+    assertContains "$(cat "$TEST_DIR/output")" "complete=true"
 }
 
 # shellcheck disable=SC1091
