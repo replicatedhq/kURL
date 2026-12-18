@@ -22,7 +22,10 @@ function minor_in_versions_js() {
     versions_js_kubernetes_section "$2" | grep -Eq "\"1\.${1}\.[0-9]+\""
 }
 
-# Populate VERSIONS array with the latest patch of every kURL-supported minor (one per Dockerfile.1<minor>).
+# Populate VERSIONS array with the latest patch of every kURL-supported minor (one per Dockerfile.1<minor>)
+# that both the upstream package repository (kubelet, kubectl) and SecureBuild (kubeadm) have.
+# SecureBuild often builds a patch some days after upstream. Taking only the newest upstream patch
+# would then skip the minor, even when SecureBuild has a patch newer than the one kURL lists.
 # Minors not yet listed in versions.js (scaffolded by add-minor.sh) are skipped: the first patch of a new
 # minor is added by the add-kubernetes-minor skill (script.sh 1.N.P), not by the patch cron.
 VERSIONS=()
@@ -46,6 +49,15 @@ function find_available_versions() {
         return 1
     fi
 
+    # a directory: download_securebuild_apkindex also writes the .tar.gz next to the index
+    local apkdir=
+    apkdir="$(mktemp -d)" || return 1
+    local apkindex="$apkdir/APKINDEX"
+    if ! download_securebuild_apkindex "$apkindex"; then
+        rm -rf "$apkdir"
+        return 1
+    fi
+
     local minor=
     for minor in "${minors[@]}"; do
         if ! minor_in_versions_js "$minor" "$versions_js"; then
@@ -56,6 +68,7 @@ function find_available_versions() {
         # package listing is an error, not a silent skip that would leave the minor without patch updates.
         if ! docker build -t "k8s1${minor}" - < "Dockerfile.1${minor}"; then
             echo "ERROR: building the Kubernetes 1.${minor} package image failed (Dockerfile.1${minor})" >&2
+            rm -rf "$apkdir"
             return 1
         fi
         local apt_list=
@@ -66,7 +79,7 @@ function find_available_versions() {
         if [ "$rc" -ne 0 ]; then
             echo "ERROR: listing kubelet versions for Kubernetes 1.${minor} failed (docker run k8s1${minor}, exit $rc):" >&2
             tail -n 20 "$apt_err" >&2
-            rm -f "$apt_err"
+            rm -rf "$apt_err" "$apkdir"
             return 1
         fi
         rm -f "$apt_err"
@@ -74,46 +87,113 @@ function find_available_versions() {
         mapfile -t versions < <(printf '%s\n' "$apt_list" | grep -Eo "1\.${minor}\.[0-9]+" | sort -rV | uniq)
         if [ ${#versions[@]} -eq 0 ]; then
             echo "ERROR: no kubelet 1.${minor}.x versions found in the Kubernetes 1.${minor} package repository" >&2
+            rm -rf "$apkdir"
             return 1
         fi
-        echo "Found latest version for Kubernetes 1.${minor}: ${versions[0]}"
-        VERSIONS+=("${versions[0]}")
+        # the newest upstream patch SecureBuild also has. If it has none, keep the newest upstream
+        # patch: generate_version_directory then reports it as missing from SecureBuild.
+        local picked="${versions[0]}"
+        local securebuild_versions=
+        securebuild_versions="$(apkindex_versions "$apkindex" "kubeadm-1.${minor}")"
+        local version=
+        for version in "${versions[@]}"; do
+            if grep --quiet --line-regexp --fixed-strings "$version" <<< "$securebuild_versions"; then
+                picked="$version"
+                break
+            fi
+        done
+        if [ "$picked" != "${versions[0]}" ]; then
+            echo "SecureBuild has no kubeadm ${versions[0]} yet, using ${picked} for Kubernetes 1.${minor}"
+        fi
+        echo "Found latest version for Kubernetes 1.${minor}: ${picked}"
+        VERSIONS+=("${picked}")
     done
+    rm -rf "$apkdir"
 
     echo "Found ${#VERSIONS[*]} versions for Kubernetes: ${VERSIONS[*]:-}"
 }
 
-# github_curl GETs a GitHub API URL. It only sends the Authorization header when GITHUB_TOKEN is
-# set and non-empty (unauthenticated calls work, with a lower rate limit). The header is passed on
-# stdin so the token never shows up in the process list, and redirects are not followed so the
-# header is never sent anywhere else. Fails (non-zero) on HTTP errors such as rate limiting.
-# Retries once after KURL_GITHUB_RETRY_DELAY seconds (default 3). Each attempt's body goes to a temp
-# file and only a successful attempt's body is printed, so a failed attempt never leaks partial output.
-function github_curl() {
+# SecureBuild's APK repository. bin/save-manifest-assets.sh uses the same one for "apk" lines.
+SECUREBUILD_APK_REPO="https://apk.cve0.io"
+# generate_version_directory's status when SecureBuild has not built the version yet. Not 1 or 2,
+# which any failing command can return.
+SECUREBUILD_MISSING_RC=10
+# SecureBuild's APK signing key, committed (see bin/save-manifest-assets.sh). An absolute path,
+# because main changes directory.
+SECUREBUILD_APK_KEY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../bin/securebuild" && pwd)/cve0-signing.rsa.pub"
+
+# download_securebuild_apkindex writes the x86_64 APKINDEX of the SecureBuild APK repository to a
+# file ($1). It is only used to pick versions: the build checks the index signature when it
+# installs the packages.
+function download_securebuild_apkindex() {
+    local dest="$1"
+    local url="${SECUREBUILD_APK_REPO}/x86_64/APKINDEX.tar.gz"
     local rc=0
-    local attempt=
-    local body=
-    body="$(mktemp)"
-    for attempt in 1 2; do
-        rc=0
-        if [ -n "${GITHUB_TOKEN:-}" ]; then
-            printf 'Authorization: token %s\n' "$GITHUB_TOKEN" | curl -fsS --proto '=https' --connect-timeout 10 --max-time 60 -H @- "$@" > "$body" || rc=$?
-        else
-            curl -fsS --proto '=https' --connect-timeout 10 --max-time 60 "$@" < /dev/null > "$body" || rc=$?
+    curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 300 --retry 2 -o "$dest.tar.gz" "$url" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "ERROR: failed to download the SecureBuild APK index from ${url} (curl exit $rc)" >&2
+        return 1
+    fi
+    local tar_err=
+    tar_err="$(mktemp)"
+    tar -xzOf "$dest.tar.gz" APKINDEX > "$dest" 2>"$tar_err" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "ERROR: failed to extract APKINDEX from ${url} (tar exit $rc):" >&2
+        tail -n 20 "$tar_err" >&2
+        rm -f "$tar_err"
+        return 1
+    fi
+    rm -f "$tar_err"
+    if [ ! -s "$dest" ]; then
+        echo "ERROR: no APKINDEX in ${url}" >&2
+        return 1
+    fi
+}
+
+# apkindex_versions prints the versions of an APK package ($2) listed in an APKINDEX file ($1),
+# without the -rN revision, newest first and once each. An APKINDEX has one block of lines per
+# package build, separated by blank lines, for example:
+#   P:kubeadm-1.37
+#   V:1.37.4-r0
+# so 1.37.4-r0 and 1.37.4-r1 both print as 1.37.4.
+function apkindex_versions() {
+    local index="$1" package="$2"
+    awk -v package="$package" '
+        /^P:/ { name = substr($0, 3) }
+        /^V:/ { version = substr($0, 3) }
+        /^$/  { if (name == package) print version; name = ""; version = "" }
+        END   { if (name == package) print version }
+    ' "$index" | sed 's/-r[0-9]*$//' | sort -rV | uniq
+}
+
+# securebuild_kubeadm_images prints "kubeadm config images list" for a version ($2) of the SecureBuild
+# kubeadm APK package ($1), the kubeadm the hosts run. It runs in a container: apk checks the index
+# signature with the committed key, and kubeadm sees none of this runner's environment.
+function securebuild_kubeadm_images() {
+    local package="$1" version="$2"
+    local key=
+    key="$(cat "$SECUREBUILD_APK_KEY")" || return 1
+    # the package, version, repository and key are $1 to $4 of the inner script, not pasted into it
+    # shellcheck disable=SC2016 # expanded by the inner sh
+    # It installs the newest <version>-r<N> with "=", like bin/save-manifest-assets.sh: "~" is not exact.
+    local list_script='
+        set -eo pipefail
+        mkdir -p /keys /root-fs
+        printf "%s\n" "$4" > /keys/cve0-signing.rsa.pub
+        opts="--root /root-fs --no-cache --arch x86_64 --repositories-file /dev/null --repository $3 --keys-dir /keys"
+        apk add --quiet $opts --initdb --no-scripts >&2
+        # newest -rN of exactly version $2: "~" would also take 1.37.4.1 or 1.37.4_rc1 for 1.37.4
+        rev="$(apk search $opts -x -a "$1" \
+            | awk -v prefix="$1-$2-r" "index(\$0, prefix) == 1 && substr(\$0, length(prefix) + 1) ~ /^[0-9]+\$/ { print substr(\$0, length(prefix) + 1) }" \
+            | sort -n | tail -n 1)"
+        if [ -z "$rev" ]; then
+            echo "no $1 $2-r<N> in $3" >&2
+            exit 1
         fi
-        if [ "$rc" -eq 0 ]; then
-            cat "$body"
-            rm -f "$body"
-            return 0
-        fi
-        if [ "$attempt" -eq 1 ]; then
-            echo "WARNING: GitHub API request failed (curl exit $rc), retrying: $*" >&2
-            sleep "${KURL_GITHUB_RETRY_DELAY:-3}"
-        fi
-    done
-    rm -f "$body"
-    echo "ERROR: GitHub API request failed (curl exit $rc): $*. If this is rate limiting, set GITHUB_TOKEN or retry later." >&2
-    return "$rc"
+        apk add --quiet $opts --no-scripts "$1=$2-r$rev" >&2
+        /root-fs/usr/bin/kubeadm config images list --kubernetes-version="$2"'
+    docker run --rm --platform linux/amd64 alpine:3.25 \
+        /bin/sh -c "$list_script" sh "$package" "$version" "$SECUREBUILD_APK_REPO" "$key" < /dev/null
 }
 
 # sha256_of prints the sha256 hex digest of a file
@@ -257,31 +337,77 @@ function install_files() {
 # runs in a subshell so the EXIT trap cleans up its temp files. Everything is built in a temp dir
 # and only installed into ../<version>/ once complete, override files first and the Manifest last,
 # so a run that fails before the install leaves ../<version>/ as it was (see install_files).
+# Explicit returns: main reads the status with ||, which turns errexit off in here.
 function generate_version_directory() (
     local version="$1"
     # not local: the EXIT trap runs after the function body (this subshell keeps them contained)
-    workdir="$(mktemp -d)"
+    workdir="$(mktemp -d)" || return 1
     trap 'rm -rf "$workdir"' EXIT
+
+    # kubeadm and crictl run on the hosts, so they come from SecureBuild, not upstream. There is no
+    # fallback to upstream: until SecureBuild publishes the version this returns
+    # SECUREBUILD_MISSING_RC, which main reports as a failure after generating the other versions.
+    # The build (bin/save-manifest-assets.sh) picks the newest -rN revision of the version named here.
+    local minor=
+    minor="$(echo "$version" | awk -F'.' '{ print $2 }')"
+    local apkindex="$workdir/APKINDEX"
+    download_securebuild_apkindex "$apkindex" || return 1
+    local kubeadm_package="kubeadm-1.${minor}"
+    local kubeadm_versions=
+    kubeadm_versions="$(apkindex_versions "$apkindex" "$kubeadm_package")"
+    if ! grep --quiet --line-regexp --fixed-strings "$version" <<< "$kubeadm_versions"; then
+        echo "ERROR: SecureBuild has no kubeadm ${version} (APK ${kubeadm_package} in ${SECUREBUILD_APK_REPO}). Ask SecureBuild to build it, then run this again." >&2
+        return "$SECUREBUILD_MISSING_RC"
+    fi
+    local cri_package="cri-tools-1.${minor}"
+    local cri_versions=
+    cri_versions="$(apkindex_versions "$apkindex" "$cri_package")"
+    # the newest cri-tools of the minor (the list is newest first)
+    local criToolsVersion=
+    criToolsVersion="$(echo "$cri_versions" | sed -n 1p)"
+    if ! [[ "$criToolsVersion" =~ ^1\.${minor}\.[0-9]+$ ]]; then
+        echo "ERROR: SecureBuild has no cri-tools for Kubernetes ${version} (APK ${cri_package} in ${SECUREBUILD_APK_REPO}). Ask SecureBuild to build it, then run this again." >&2
+        return "$SECUREBUILD_MISSING_RC"
+    fi
+
+    # The images come from the SecureBuild kubeadm, the one the hosts run. The upstream kubeadm must
+    # list the same images: a difference means SecureBuild changed a default image (coredns, etcd,
+    # pause), which needs a person to decide.
+    local images=
+    local rc=0
+    images="$(securebuild_kubeadm_images "$kubeadm_package" "$version")" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        echo "ERROR: SecureBuild kubeadm config images list failed for ${version} (exit $rc)" >&2
+        return 1
+    fi
+    if [ -z "$images" ]; then
+        echo "ERROR: SecureBuild kubeadm config images list returned no images for ${version}" >&2
+        return 1
+    fi
 
     download_kubeadm "$version" "$workdir" || return 1
 
     # capture first so a kubeadm failure fails the script. The sha256 check above only catches
     # corruption (the checksum comes from the same origin), so kubeadm runs with an empty
     # environment: no tokens or credentials, and HOME is the temp dir (no ~/.config, ~/.docker, ...).
-    local images=
-    local rc=0
-    images="$(env -i PATH="$PATH" HOME="$workdir" "$workdir/kubeadm" config images list --kubernetes-version="${version}")" || rc=$?
+    local upstream_images=
+    upstream_images="$(env -i PATH="$PATH" HOME="$workdir" "$workdir/kubeadm" config images list --kubernetes-version="${version}")" || rc=$?
     if [ "$rc" -ne 0 ]; then
         echo "ERROR: kubeadm config images list failed for ${version} (exit $rc)" >&2
         return 1
     fi
-    if [ -z "$images" ]; then
-        echo "ERROR: kubeadm config images list returned no images for ${version}" >&2
+    if [ "$images" != "$upstream_images" ]; then
+        echo "ERROR: the SecureBuild and upstream kubeadm ${version} list different images:" >&2
+        # print both lists, not a diff: diff is missing on some hosts (the RHEL 8 test image)
+        echo "upstream:" >&2
+        echo "$upstream_images" >&2
+        echo "SecureBuild:" >&2
+        echo "$images" >&2
         return 1
     fi
 
     local manifest="$workdir/Manifest"
-    : > "$manifest"
+    : > "$manifest" || return 1
     local image=
     local name=
     while read -r image; do
@@ -292,46 +418,26 @@ function generate_version_directory() (
             echo "ERROR: could not derive an image name from '${image}'" >&2
             return 1
         fi
-        echo "image ${name} ${image}" >> "$manifest"
+        echo "image ${name} ${image}" >> "$manifest" || return 1
     done <<< "$images"
-
-    local minor=
-    minor="$(echo "$version" | awk -F'.' '{ print $2 }')"
-    local releases=
-    releases="$(github_curl https://api.github.com/repos/kubernetes-sigs/cri-tools/releases)" || {
-        echo "ERROR: failed to fetch cri-tools releases for Kubernetes ${version}" >&2
-        return 1
-    }
-    local criToolsVersion=
-    criToolsVersion="$(echo "$releases" | { grep '"tag_name": ' || true; } | { grep -Eo "1\.${minor}\.[0-9]+" || true; } | head -1)"
-
-    # Fallback: Kubernetes 1.23 doesn't have a version of criTools as of 2021-12-13
-    # Any latest version of criTools will work for any version of Kubernetes >=1.16, so this is a safe operation
-    if [ -z "$criToolsVersion" ]; then
-        criToolsVersion="$(echo "$releases" | { grep '"tag_name": ' || true; } | { grep -Eo "1\.[2-9][0-9]\.[0-9]+" || true; } | head -1)"
-    fi
-    if ! [[ "$criToolsVersion" =~ ^1\.[0-9]+\.[0-9]+$ ]]; then
-        echo "ERROR: could not determine a cri-tools version for Kubernetes ${version}" >&2
-        return 1
-    fi
 
     {
         echo ""
-        echo "asset kubeadm https://dl.k8s.io/v$version/bin/linux/amd64/kubeadm"
-        echo "asset crictl-linux-amd64.tar.gz https://github.com/kubernetes-sigs/cri-tools/releases/download/v$criToolsVersion/crictl-v$criToolsVersion-linux-amd64.tar.gz"
+        echo "apk kubeadm ${kubeadm_package} ${version} usr/bin/kubeadm"
+        echo "apk crictl-linux-amd64.tar.gz ${cri_package} ${criToolsVersion} usr/bin/crictl"
         echo ""
         echo "asset kustomize-v5.4.3.tar.gz https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.4.3/kustomize_v5.4.3_linux_amd64.tar.gz"
-    } >> "$manifest"
+    } >> "$manifest" || return 1
 
     local overrides="$workdir/securebuild"
-    mkdir -p "$overrides"
+    mkdir -p "$overrides" || return 1
     use_securebuild_images "$version" "$manifest" "$overrides" || {
         echo "ERROR: failed to apply SecureBuild images for ${version}" >&2
         return 1
     }
 
     # the Manifest goes last, so it is renamed into place after the override files it refers to
-    mkdir -p "../$version"
+    mkdir -p "../$version" || return 1
     local pairs=()
     local file=
     for file in "$overrides"/*; do
@@ -482,16 +588,37 @@ function main() {
     fi
     check_versions_js_markers
 
+    # A version SecureBuild has not built yet (SECUREBUILD_MISSING_RC) is skipped so
+    # the other minors still get their update. The run still fails at the end.
     local version=
+    local rc=
+    local generated=()
+    local missing=()
     for version in ${VERSIONS[@]+"${VERSIONS[@]}"}; do
-        generate_version_directory "${version}"
+        rc=0
+        generate_version_directory "${version}" || rc=$?
+        if [ "$rc" -eq "$SECUREBUILD_MISSING_RC" ]; then
+            missing+=("${version}")
+            continue
+        fi
+        [ "$rc" -eq 0 ] || return "$rc"
         generate_conformance_package "${version}"
+        generated+=("${version}")
     done
+    # the +"..." form keeps an empty array from failing set -u on bash 4.2 (CentOS 7)
+    VERSIONS=(${generated[@]+"${generated[@]}"})
     echo "kubernetes_version=${VERSIONS[*]:-}" >> "${GITHUB_OUTPUT:-/dev/null}"
 
     update_available_versions
 
     generate_step_versions
+
+    # every file is written: the workflow opens the PR even when the run fails below
+    echo "complete=true" >> "${GITHUB_OUTPUT:-/dev/null}"
+    if [ ${#missing[@]} -gt 0 ]; then
+        echo "ERROR: SecureBuild has no kubeadm or cri-tools for Kubernetes ${missing[*]}, skipped. The other versions were generated." >&2
+        return 1
+    fi
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
