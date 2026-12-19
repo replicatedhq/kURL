@@ -270,7 +270,7 @@ jobs:
       env:
         COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
 
-    - uses: sigstore/cosign-installer@v4.1.3
+    - uses: sigstore/cosign-installer@v4.1.4
 
     - name: Generate SBOM
       run: |
