@@ -700,6 +700,7 @@ test-shell: ## Run tests for code in shell. (Requires shUnit2 to be installed).
 	./addons/containerd/template/base/install-test.sh
 	./addons/containerd/all-versions-v1beta4-test.sh
 	./scripts/common/proxy-test.sh
+	./scripts/common/preflights-test.sh
 	./scripts/common/yaml-test.sh
 	./scripts/common/rook-upgrade-test.sh
 	./addons/rook/template/test/install.sh

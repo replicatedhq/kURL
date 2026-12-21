@@ -4,6 +4,9 @@ function preflights() {
     require64Bit
     bailIfUnsupportedOS
     bailIfUnsupportedKubernetesVersion
+    # these run before any step that changes the host
+    bail_if_antrea_installed
+    bail_if_ipv6
     mustSwapoff
     prompt_if_docker_unsupported_os
     check_docker_k8s_version
@@ -15,7 +18,6 @@ function preflights() {
     host_nameservers_reachable
     allow_remove_docker_new_install
     bail_if_automated_storage_scaling_prereqs_not_met
-    bail_if_ipv6
     return 0
 }
 
@@ -909,11 +911,30 @@ function bail_if_no_object_store_or_storage_and_has_registry() {
     fi
 }
 
+# antrea_installed succeeds when the host has an antrea CNI config or the cluster runs the
+# antrea-agent DaemonSet. The optional argument overrides the CNI config directory for tests.
+function antrea_installed() {
+    local cni_dir="${1:-/etc/cni/net.d}"
+    if ls "$cni_dir"/*antrea* >/dev/null 2>&1; then
+        return 0
+    fi
+    commandExists kubectl && kubernetes_resource_exists kube-system daemonset antrea-agent
+}
+
+# bail_if_antrea_installed bails on clusters that run the removed antrea add-on. Without this,
+# an Installer that drops spec.antrea would upgrade the cluster and leave antrea unmanaged.
+function bail_if_antrea_installed() {
+    if antrea_installed; then
+        bail "This cluster runs the Antrea CNI, which has been removed from kURL. There is no migration path, so this kURL release cannot install, join or upgrade an Antrea cluster."
+    fi
+}
+
 # bail_if_ipv6 bails when the ipv6 flag or kurl.ipv6 is set. Antrea was the only CNI that
-# supported IPv6, and it has been removed.
+# supported IPv6, and it has been removed. Existing IPv6 clusters run antrea, so
+# bail_if_antrea_installed stops them first.
 function bail_if_ipv6() {
     if [ "$IPV6_ONLY" = "1" ]; then
-        bail "IPv6 is no longer supported. Remove the ipv6 flag or kurl.ipv6 from the Installer."
+        bail "IPv6 is no longer supported. For a new install, remove the ipv6 flag or kurl.ipv6 from the Installer. Existing IPv6 clusters cannot be joined or upgraded with this kURL release."
     fi
 }
 
