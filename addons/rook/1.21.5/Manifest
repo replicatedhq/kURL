@@ -1,0 +1,15 @@
+yum lvm2
+yumol lvm2
+apt lvm2
+
+image rook-ceph docker.io/kurlsh/rook-ceph:v1.21.5
+image cephcsi-ceph-csi-operator docker.io/kurlsh/ceph-csi-operator:v1.1.0
+image ceph-ceph docker.io/kurlsh/ceph:v20.2.4
+image sig-storage-csi-provisioner docker.io/kurlsh/csi-provisioner:v6.3.0
+image sig-storage-csi-attacher docker.io/kurlsh/csi-attacher:v4.13.0
+image sig-storage-csi-resizer docker.io/kurlsh/csi-resizer:v2.2.1
+image sig-storage-csi-snapshotter docker.io/kurlsh/csi-snapshotter:v8.6.0
+image sig-storage-csi-node-driver-registrar docker.io/kurlsh/csi-node-driver-registrar:v2.18.0
+image sig-storage-csi-snapshot-metadata docker.io/kurlsh/csi-snapshot-metadata:v1.1.0
+image cephcsi-cephcsi docker.io/kurlsh/cephcsi:v3.18.1
+image csiaddons-k8s-sidecar docker.io/kurlsh/csiaddons-k8s-sidecar:v0.15.1
