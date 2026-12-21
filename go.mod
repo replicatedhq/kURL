@@ -15,7 +15,7 @@ require (
 	github.com/google/go-cmp v0.7.0
 	github.com/google/uuid v1.6.0
 	github.com/hashicorp/go-retryablehttp v0.7.8
-	github.com/itchyny/gojq v0.12.20
+	github.com/itchyny/gojq v0.12.21
 	github.com/longhorn/longhorn-manager v1.13.0
 	github.com/mattn/go-isatty v0.0.24
 	github.com/minio/minio-go v6.0.14+incompatible
