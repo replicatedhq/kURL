@@ -642,6 +642,7 @@ module.exports.InstallerVersions = {
   ],
   velero: [
     // cron-velero-update
+    "1.19.0",
     "1.18.4",
     "1.18.2",
     "1.17.2",
