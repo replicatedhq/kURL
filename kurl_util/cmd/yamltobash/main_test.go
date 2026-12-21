@@ -166,13 +166,12 @@ func Test_convertToBash(t *testing.T) {
 			},
 		},
 		{
-			name: "Antrea.Encryption",
+			// without a version the antrea add-on never ran, so this stays a no-op
+			name: "skips antrea isEncryptionDisabled without a version",
 			inputMap: map[string]interface{}{
 				"Antrea.IsEncryptionDisabled": true,
 			},
-			wantedMap: map[string]string{
-				"ANTREA_DISABLE_ENCRYPTION": "1",
-			},
+			wantedMap: map[string]string{},
 		},
 		{
 			name: "Sonobuoy.Version sets SONOBUOY_VERSION",
@@ -213,6 +212,14 @@ func Test_convertToBash(t *testing.T) {
 			name: "errors if the removed calico add-on is set",
 			inputMap: map[string]interface{}{
 				"Calico.Version": "3.9.1",
+			},
+			wantedMap: nil,
+			wantError: true,
+		},
+		{
+			name: "errors if the removed antrea add-on is set",
+			inputMap: map[string]interface{}{
+				"Antrea.Version": "1.4.0",
 			},
 			wantedMap: nil,
 			wantError: true,
