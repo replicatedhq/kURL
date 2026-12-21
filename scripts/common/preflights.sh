@@ -15,6 +15,7 @@ function preflights() {
     host_nameservers_reachable
     allow_remove_docker_new_install
     bail_if_automated_storage_scaling_prereqs_not_met
+    bail_if_ipv6
     return 0
 }
 
@@ -905,6 +906,14 @@ function bail_if_no_object_store_or_storage_and_has_registry() {
              logFail "Registry add-on requires an object store or a storage provisioner"
              bail "Please ensure that your installer also provides an object store or a storage provisioner with either the MinIO or Rook or OpenEBS add-on."
         fi
+    fi
+}
+
+# bail_if_ipv6 bails when the ipv6 flag or kurl.ipv6 is set. Antrea was the only CNI that
+# supported IPv6, and it has been removed.
+function bail_if_ipv6() {
+    if [ "$IPV6_ONLY" = "1" ]; then
+        bail "IPv6 is no longer supported. Remove the ipv6 flag or kurl.ipv6 from the Installer."
     fi
 }
 
