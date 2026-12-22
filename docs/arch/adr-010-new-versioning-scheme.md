@@ -174,7 +174,7 @@ Whenever an `installerVersion` is not set the latest version on the selected _Ch
  └────────────────┘       └────────────────┘      └────────────────┘      └────────────────┘
 ```
 
-Upgrade attemps like the following two examples below are not allowed as they are considered a downgrade. Users can't upgrade to an older _Channel_ **or** to an older _Installer Version_.
+Upgrade attempts like the following two examples below are not allowed as they are considered a downgrade. Users can't upgrade to an older _Channel_ **or** to an older _Installer Version_.
 
 ```
        1.24                     1.25                    1.26                    1.27

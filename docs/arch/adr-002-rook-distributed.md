@@ -39,7 +39,7 @@ Accepted
 
 ## Consequences
 
-- Ekco operator's replicas/nodes management code will need to be mantained and possibly changed in the future as new versions of Rook are released.
+- Ekco operator's replicas/nodes management code will need to be maintained and possibly changed in the future as new versions of Rook are released.
 - The hardware requirements must be stated in the documentation
 - Users need to be informed employing documentation and "warnings" in kurl.sh that deploying Rook in a Single node cluster is not recommended
 - Our recommendation for Rook in multi-node deployments should be implemented through documentation and "advises" in kurl.sh
