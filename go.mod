@@ -24,7 +24,7 @@ require (
 	github.com/replicatedhq/kurlkinds v1.5.0
 	github.com/replicatedhq/plumber/v2 v2.2.0
 	github.com/replicatedhq/pvmigrate v0.12.3
-	github.com/replicatedhq/troubleshoot v0.135.1
+	github.com/replicatedhq/troubleshoot v0.135.2
 	github.com/rook/rook v1.21.1
 	github.com/rook/rook/pkg/apis v0.0.0-20261028185834-61a8fea150f6
 	github.com/sirupsen/logrus v1.10.2
