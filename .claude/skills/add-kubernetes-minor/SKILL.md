@@ -23,8 +23,9 @@ the first patch of a new minor always comes from this skill, even if the minor w
     (`docker manifest inspect <image>`)
 - `N` is exactly the newest template minor + 1: `ls packages/kubernetes/template/Dockerfile.1*`.
 - `web/src/installers/versions.js` does not already list `"1.N.`.
-- Check `kubernetes-sigs/cri-tools` for a `v1.N.x` release. If there is none, `script.sh` falls back to
-  the newest cri-tools release; note it in the PR body (human checklist).
+- SecureBuild has published kubeadm `1.N.P` (APK `kubeadm-1.N`) and cri-tools `1.N.x` (APK
+  `cri-tools-1.N`) in `https://apk.cve0.io/x86_64/APKINDEX.tar.gz`. `script.sh` fails without them (no
+  fallback to upstream); if missing, stop and ask SecureBuild to build them.
 - Tools: Linux amd64 (script.sh downloads and executes the linux/amd64 kubeadm binary, and uses GNU
   `sed -i` and `find -printf`), docker, curl, go, make. On macOS, do the generation step on a Linux VM or
   container; scaffolding (`add-minor.sh`) works anywhere.
@@ -53,13 +54,15 @@ which does not belong in this PR) generates:
 - `STEP_VERSIONS` in `scripts/Manifest` and `hack/testdata/manifest/clean` (must stay identical; `make test`
   compares them)
 
-`GITHUB_TOKEN` is optional: it only raises the GitHub API rate limit (60/h anonymous) for the single
-cri-tools lookup. `script.sh` sends it to curl on stdin and runs kubeadm with an empty environment
-(only `PATH`, and `HOME` set to a temp dir), so `GITHUB_TOKEN="$(gh auth token)" ./script.sh 1.N.P` is fine
-(set it in the environment of that command only, never on a command line argument or in a file). The API
-call is retried once. `script.sh` checks the downloaded kubeadm against the published `kubeadm.sha256`
-before running it (this catches corruption, not a compromised dl.k8s.io, since both come from the same
-origin), writes each Manifest only once it is complete, and fails loudly on an empty image list. It fails
+The kubeadm and crictl that kURL installs on hosts come from SecureBuild APKs: the Manifest gets `apk`
+lines, and the build (`bin/save-manifest-assets.sh`) installs the newest `-rN` revision with the index
+signature checked against the committed key `bin/securebuild/cve0-signing.rsa.pub` (not downloaded from
+apk.cve0.io, so that host cannot swap it). The image list comes from the SecureBuild kubeadm, run in a
+container. The upstream kubeadm must list the same images, or `script.sh` fails. `script.sh` runs the
+upstream kubeadm with an empty environment (only `PATH`, and `HOME` set to a temp dir),
+checks the downloaded kubeadm against the published `kubeadm.sha256` before running it (this catches
+corruption, not a compromised dl.k8s.io, since both come from the same origin), writes each Manifest only
+once it is complete, and fails loudly on an empty image list. It fails
 before generating anything if a version's `// cron-kubernetes-update-1<minor>` marker is missing (run
 `add-minor.sh` first), and fails if it cannot list the version under it. It can be run from any directory. In no-argument
 (cron) mode it skips minors with no `1.<minor>.x` entry in versions.js yet, and a failed Dockerfile build
@@ -67,7 +70,8 @@ of a listed minor fails the run. `script.sh` no longer needs edits for a new min
 from the `Dockerfile.1*` files.
 
 Check the result: `git status`, the Manifest image list matches `kubeadm config images list
---kubernetes-version=1.N.P`, and the crictl asset is `1.N.x` (or note the fallback).
+--kubernetes-version=1.N.P`, and the Manifest has `apk kubeadm kubeadm-1.N 1.N.P ...` and
+`apk crictl-linux-amd64.tar.gz cri-tools-1.N 1.N.x ...` lines.
 
 ## 3. Judgment review
 
@@ -210,8 +214,6 @@ automation branch.
   - All three files must stay printable ASCII with LF line endings only (no tabs, CR, form feeds,
     non-ASCII characters).
   Use `add-minor.sh` and `script.sh 1.N.P` for these files; never hand-edit them.
-- `GITHUB_TOKEN`: only as `GITHUB_TOKEN="$(gh auth token)" ./script.sh 1.N.P` (environment of that one
-  command), or not at all.
 - **No direct pushes.** Never run `git push`, including while watching the PR for CI or review fixes.
   Make the fix in the working tree and go through the workflow's tokens (`[VALIDATION_NEEDED]` → validate
   → commit → `[COMMITTED]` → `[PR_BODY_READY]`); the workflow's scripts push.
@@ -261,7 +263,7 @@ Adds Kubernetes 1.N (1.N.P) as a new supported minor. Generated with `packages/k
 - kubeadm config API: <unchanged vX | new gate added>
 - Removed flags / APIs affecting kURL: <none | list>
 - Container runtime floor: <unchanged | change>
-- cri-tools: <crictl 1.N.x | fell back to <version>>
+- SecureBuild kubeadm / cri-tools: <kubeadm 1.N.P, crictl 1.N.x>
 
 #### Local validation
 - `make test`: <pass/fail>
