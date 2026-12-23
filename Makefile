@@ -112,11 +112,6 @@ dist/flannel-%.tar.gz: build/addons
 	mkdir -p dist
 	tar cf - -C build addons/flannel/$* | gzip > dist/flannel-$*.tar.gz
 
-dist/antrea-%.tar.gz: build/addons
-	bin/save-manifest-assets.sh "antrea-$*" addons/antrea/$*/Manifest $(CURDIR)/build/addons/antrea/$*
-	mkdir -p dist
-	tar cf - -C build addons/antrea/$* | gzip > dist/antrea-$*.tar.gz
-
 dist/rook-%.tar.gz: build/addons
 	bin/save-manifest-assets.sh "rook-$*" addons/rook/$*/Manifest $(CURDIR)/build/addons/rook/$*
 	mkdir -p dist
@@ -705,6 +700,7 @@ test-shell: ## Run tests for code in shell. (Requires shUnit2 to be installed).
 	./addons/containerd/template/base/install-test.sh
 	./addons/containerd/all-versions-v1beta4-test.sh
 	./scripts/common/proxy-test.sh
+	./scripts/common/preflights-test.sh
 	./scripts/common/yaml-test.sh
 	./scripts/common/rook-upgrade-test.sh
 	./addons/rook/template/test/install.sh

@@ -273,16 +273,6 @@ module.exports.InstallerVersions = {
     "2.8.1",
     "2.7.0",
   ],
-  antrea: [
-    // cron-antrea-update
-    "1.4.0",
-    "1.2.1",
-    "1.2.0",
-    "1.1.0",
-    "1.0.1",
-    "1.0.0",
-    "0.13.1",
-  ],
   flannel: [
     // cron-flannel-update
     "0.28.10",

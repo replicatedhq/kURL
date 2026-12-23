@@ -137,7 +137,7 @@ Add-ons are components that make up a kURL cluster.
 
 1. Kubernetes distribution - Kubeadm
 1. CRI - Docker or Containerd
-1. CNI - Flannel, Weave or Antrea
+1. CNI - Flannel or Weave
 1. CSI - Longhorn, Rook, OpenEBS
 1. Ingress - Contour
 1. Misc. - Prometheus, KOTS, Velero...

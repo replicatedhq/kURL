@@ -135,13 +135,18 @@ func checkIfSkippedVariable(yamlString string) bool {
 		"SelinuxConfig.Selinux",
 		"SelinuxConfig.SemanageCmds",
 		"SelinuxConfig.Type",
-		"K3S.Version",             // removed support for k3s
-		"RKE2.Version",            // removed support for rke2
-		"AWS.ExcludeStorageClass", // removed the aws add-on
-		"AWS.S3Override",          // removed the aws add-on
-		"AWS.Version",             // removed the aws add-on
-		"Calico.S3Override",       // removed the calico add-on
-		"Calico.Version",          // removed the calico add-on
+		"K3S.Version",                 // removed support for k3s
+		"RKE2.Version",                // removed support for rke2
+		"AWS.ExcludeStorageClass",     // removed the aws add-on
+		"AWS.S3Override",              // removed the aws add-on
+		"AWS.Version",                 // removed the aws add-on
+		"Calico.S3Override",           // removed the calico add-on
+		"Calico.Version",              // removed the calico add-on
+		"Antrea.IsEncryptionDisabled", // removed the antrea add-on
+		"Antrea.PodCIDR",              // removed the antrea add-on
+		"Antrea.PodCidrRange",         // removed the antrea add-on
+		"Antrea.S3Override",           // removed the antrea add-on
+		"Antrea.Version",              // removed the antrea add-on
 	}
 
 	for _, variable := range skippedVariables {
@@ -161,6 +166,9 @@ func convertToBash(kurlValues map[string]interface{}, fieldsSet map[string]bool)
 	}
 	if v, _ := kurlValues["Calico.Version"].(string); v != "" {
 		return nil, errors.New("the calico add-on has been removed from kURL, remove spec.calico from the Installer")
+	}
+	if v, _ := kurlValues["Antrea.Version"].(string); v != "" {
+		return nil, errors.New("the antrea add-on has been removed from kURL, remove spec.antrea from the Installer")
 	}
 
 	bashLookup := map[string]string{
@@ -321,11 +329,6 @@ func convertToBash(kurlValues map[string]interface{}, fieldsSet map[string]bool)
 		"Weave.S3Override":                                "WEAVE_S3_OVERRIDE",
 		"Weave.Version":                                   "WEAVE_VERSION",
 		"Weave.NoMasqLocal":                               "NO_MASQ_LOCAL",
-		"Antrea.IsEncryptionDisabled":                     "ANTREA_DISABLE_ENCRYPTION",
-		"Antrea.PodCIDR":                                  "ANTREA_POD_CIDR",
-		"Antrea.PodCidrRange":                             "ANTREA_POD_CIDR_RANGE",
-		"Antrea.S3Override":                               "ANTREA_S3_OVERRIDE",
-		"Antrea.Version":                                  "ANTREA_VERSION",
 		"Flannel.PodCIDR":                                 "FLANNEL_POD_CIDR",
 		"Flannel.PodCIDRRange":                            "FLANNEL_POD_CIDR_RANGE",
 		"Flannel.S3Override":                              "FLANNEL_S3_OVERRIDE",
@@ -385,7 +388,7 @@ func convertToBash(kurlValues map[string]interface{}, fieldsSet map[string]bool)
 			finalDictionary["HA_CLUSTER"] = "1"
 		case yamlKey == "Kurl.Airgap" && bashVal != "":
 			finalDictionary["OFFLINE_DOCKER_INSTALL"] = "1"
-		case yamlKey == "Weave.PodCidrRange" || yamlKey == "Kubernetes.ServiceCidrRange" || yamlKey == "Antrea.PodCidrRange" || yamlKey == "Flannel.PodCIDRRange" && bashVal != "":
+		case yamlKey == "Weave.PodCidrRange" || yamlKey == "Kubernetes.ServiceCidrRange" || yamlKey == "Flannel.PodCIDRRange" && bashVal != "":
 			bashVal = strings.ReplaceAll(bashVal, "/", "")
 		case yamlKey == "Docker.HardFailOnLoopback" && bashVal == "" && !fieldsSet[yamlKey]:
 			bashVal = "1"
