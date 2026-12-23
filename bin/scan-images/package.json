@@ -9,7 +9,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "semver": "^7.8.5",
+    "semver": "^7.8.6",
     "yargs": "^16.2.2"
   },
   "devDependencies": {
