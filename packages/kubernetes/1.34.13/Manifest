@@ -1,0 +1,12 @@
+image kube-apiserver registry.k8s.io/kube-apiserver:v1.34.13
+image kube-controller-manager registry.k8s.io/kube-controller-manager:v1.34.13
+image kube-scheduler registry.k8s.io/kube-scheduler:v1.34.13
+image kube-proxy registry.k8s.io/kube-proxy:v1.34.13
+image coredns registry.k8s.io/coredns/coredns:v1.12.1
+image pause registry.k8s.io/pause:3.10.1
+image etcd registry.k8s.io/etcd:3.6.5-0
+
+apk kubeadm kubeadm-1.34 1.34.13 usr/bin/kubeadm
+apk crictl-linux-amd64.tar.gz cri-tools-1.34 1.34.0 usr/bin/crictl
+
+asset kustomize-v5.4.3.tar.gz https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.4.3/kustomize_v5.4.3_linux_amd64.tar.gz
